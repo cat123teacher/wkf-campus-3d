@@ -214,9 +214,16 @@ export class CampusModelLoader {
       return { object: fallbackFactory(), isExternal: false, animations: [] };
     }
 
-    // On mobile (iOS Safari / Android), use lightweight high-detail procedural PBR models
-    // instead of loading 80MB+ of uncompressed 2K/4K GLB textures that cause Safari WebGL OOM!
-    if (isMobileDevice()) {
+    // On mobile / iPad: STILL load the real rigged protagonist .glb so the player looks photorealistic,
+    // while keeping heavy background campus props procedural to stay safely under Safari's VRAM limit!
+    const mobileAllowedKeys = new Set([
+      'student_player_boy_walk',
+      'student_player_girl_walk',
+      'student_player_walk',
+      'npc_boy_walk',
+      'npc_girl_walk',
+    ]);
+    if (isMobileDevice() && !mobileAllowedKeys.has(key)) {
       return { object: fallbackFactory(), isExternal: false, animations: [] };
     }
 
@@ -297,6 +304,8 @@ export class CampusModelLoader {
    * without instantiating its mesh. Returns [] quietly if the file is missing.
    */
   async tryLoadClips(key) {
+    // On mobile/iPad, skip loading duplicate 8MB _run.glb (walk clip timeScale scales up cleanly for jog!)
+    if (isMobileDevice()) return [];
     const cfg = MODEL_CONFIG[key];
     if (!cfg) return [];
     try {
