@@ -10,6 +10,26 @@ import { CampusNPCManager } from './npcManager.js';
 import { SchoolScheduleManager } from './schoolSchedule.js';
 import { VirtualJoystick } from './joystick.js';
 
+function showErrorBanner(msg) {
+  const banner = document.getElementById('error-banner');
+  const textEl = document.getElementById('error-banner-text');
+  if (!banner || !textEl) return;
+  textEl.textContent = `⚠️ ${msg}`;
+  banner.classList.remove('hidden');
+}
+
+document.getElementById('error-banner-close')?.addEventListener('click', () => {
+  document.getElementById('error-banner')?.classList.add('hidden');
+});
+
+window.addEventListener('error', (e) => {
+  showErrorBanner(e.message || '發生未知腳本錯誤');
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const reason = e.reason?.message || String(e.reason || '非同步載入失敗');
+  showErrorBanner(reason);
+});
+
 function setProgress(pct, text) {
   const bar = document.getElementById('loader-bar');
   const status = document.getElementById('loader-status');

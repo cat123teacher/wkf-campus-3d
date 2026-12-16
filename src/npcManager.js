@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CAMPUS_DIMS, GRAND_STAIR, STAIR_BASIS, worldToStairLocal } from './campusConfig.js';
+import { isMobileDevice } from './scene.js';
 
 /**
  * Living Campus AI NPC Manager (37 Active Characters: 1 Principal + 4 Teachers + 32 Students)
@@ -579,6 +580,7 @@ export class CampusNPCManager {
   }
 
   async init() {
+    this.isMobile = isMobileDevice();
     await Promise.all(Object.keys(NPC_GLB_CONFIG).map((k) => this._loadRoleTemplate(k)));
 
     // 1 Principal
@@ -589,8 +591,9 @@ export class CampusNPCManager {
       scale: 1.0,
     });
 
-    // 4 Teachers
-    for (let i = 0; i < 4; i++) {
+    // 4 Teachers (3 on mobile to save GPU skeletal memory)
+    const teacherCount = this.isMobile ? 3 : 4;
+    for (let i = 0; i < teacherCount; i++) {
       this.teachers.push(
         this._spawnCharacter({
           id: 1 + i,
@@ -601,11 +604,12 @@ export class CampusNPCManager {
       );
     }
 
-    // 58 Active Students (29 Boys + 29 Girls, Grades 1-6) for vibrant 50-60 student RECESS!
-    for (let i = 0; i < 58; i++) {
+    // Active Students: 58 on desktop for full bustling recess, 18 on mobile (22 total NPCs -> smooth 60fps & zero OOM!)
+    const studentPoolSize = this.isMobile ? 18 : 58;
+    for (let i = 0; i < studentPoolSize; i++) {
       const isGirl = i % 2 === 1;
       const grade = (i % 6) + 1;
-      const scale = 0.88 + ((grade - 1) / 5) * 0.2; // 0.88 .. 1.08
+      const scale = 0.88 + ((grade - 1) / 5) * 0.2;
       this.students.push(
         this._spawnCharacter({
           id: 5 + i,
@@ -639,10 +643,12 @@ export class CampusNPCManager {
     }
 
     const place = (npc, x, y, z, yaw = 0) => {
+      if (!npc) return false;
       npc.active = true;
       npc.root.position.set(x, y, z);
       npc.root.rotation.set(0, yaw, 0);
       npc.anchorPos.set(x, y, z);
+      return true;
     };
 
     // =========================================================================
@@ -765,17 +771,94 @@ export class CampusNPCManager {
       this.teachers[2].targetNodeId = 'f1_grade3';
       this.teachers[2].activityDesc = '小息當值老師：於一樓課室走廊巡視';
 
-      place(this.teachers[3], 20.5, 4.2, -29.5);
-      this.teachers[3].state = 'STATE_PATROL';
-      this.teachers[3].route = ['f1_ring_n1', 'f1_ring_n2', 'f1_ring_w'];
-      this.teachers[3].routeIdx = 1;
-      this.teachers[3].currentNodeId = 'f1_ring_n1';
-      this.teachers[3].targetNodeId = 'f1_ring_n2';
-      this.teachers[3].activityDesc = '於一樓圖書館門口協助同學借書';
+      if (this.teachers[3]) {
+        place(this.teachers[3], 20.5, 4.2, -29.5);
+        this.teachers[3].state = 'STATE_PATROL';
+        this.teachers[3].route = ['f1_ring_n1', 'f1_ring_n2', 'f1_ring_w'];
+        this.teachers[3].routeIdx = 1;
+        this.teachers[3].currentNodeId = 'f1_ring_n1';
+        this.teachers[3].targetNodeId = 'f1_ring_n2';
+        this.teachers[3].activityDesc = '於一樓圖書館門口協助同學借書';
+      }
 
-      // =======================================================================
-      // HOTSPOT 1: 東南草地足球場與跑道 (14 students: 10 football + 4 track runners!)
-      // =======================================================================
+      // Mobile Low-Memory Balanced Recess Roster (18 Students + 3 Teachers + 1 Principal = 22 NPCs)
+      if (this.isMobile) {
+        this.soccerBall.position.set(35.0, 0.28, 17.0);
+        this.ballVel.set(5.0, 0, -4.2);
+        // 4 Football players on SE Pitch
+        [[31.5, 11.0], [38.5, 12.0], [33.5, 22.0], [37.5, 21.0]].forEach(([fx, fz], idx) => {
+          const s = this.students[idx];
+          if (!place(s, fx, 0.06, fz)) return;
+          s.state = 'STATE_FOOTBALL';
+          s.speed = 2.85;
+          s.anchorPos.set(fx, 0.06, fz);
+          s.activityDesc = '正在東南草地足球場進行小息足球賽';
+        });
+        // 4 Tag / Run-Chase players in NE Atrium Plaza
+        const atriumBounds = { minX: 16.8, maxX: 42.5, minZ: -29.0, maxZ: -19.2 };
+        for (let k = 0; k < 4; k++) {
+          const s = this.students[4 + k];
+          if (!place(s, 19.0 + k * 5.5, 0, -23.0 - (k % 2) * 3.0)) continue;
+          s.state = 'STATE_RUN_CHASE';
+          s.speed = 2.65;
+          s.chaseBounds = atriumBounds;
+          s.chaseTarget = k % 2 === 0 ? null : this.students[4 + k - 1];
+          s.anchorPos.set(22 + k * 5, 0, -24.0);
+          s.activityDesc = '正在東北中庭廣場玩「捉伊因」追逐遊戲';
+        }
+        // 4 Students streaming on G/F Plaza, Grand Stairs & Corridor
+        const mobGfRoutes = [
+          ['f1_lobby', 'f1_stair_top', 'gf_stair_bot', 'gf_lobby', 'gf_spine_s', 'gf_spine_mid'],
+          ['gf_gate', 'gf_stair_bot', 'gf_lobby', 'gf_spine_s', 'gf_track_w'],
+        ];
+        for (let m = 0; m < 4; m++) {
+          const s = this.students[8 + m];
+          const r = mobGfRoutes[m % mobGfRoutes.length];
+          const si = m % r.length;
+          const n = WAYPOINTS[r[si]];
+          if (!place(s, n.x, n.y, n.z)) continue;
+          s.state = 'STATE_PATROL';
+          s.speed = 1.55;
+          s.route = r;
+          s.routeIdx = (si + 1) % r.length;
+          s.currentNodeId = r[si];
+          s.targetNodeId = r[s.routeIdx];
+          s.pauseTimer = 0.2;
+          s.activityDesc = '小息結伴沿斜大樓梯與有蓋走廊走動';
+        }
+        // 4 Students on 1/F Grade 1-6 Corridor & Viewing Terrace
+        for (let e = 0; e < 2; e++) {
+          const s = this.students[12 + e];
+          if (!place(s, 14.0, 4.2, 6.0 + e * 6.0, Math.PI / 2)) continue;
+          s.state = 'STATE_CHAT';
+          s.lookTarget.set(35.0, 1.0, 17.0);
+          s.activityDesc = '正在一樓觀景走廊觀看足球賽並歡呼';
+        }
+        for (let e = 0; e < 2; e++) {
+          const s = this.students[14 + e];
+          const r = ['f1_grade1', 'f1_grade3', 'f1_grade5', 'f1_spine_mid'];
+          const n = WAYPOINTS[r[e]];
+          if (!place(s, n.x, n.y, n.z)) continue;
+          s.state = 'STATE_PATROL';
+          s.speed = 1.5;
+          s.route = r;
+          s.routeIdx = (e + 1) % r.length;
+          s.currentNodeId = r[e];
+          s.targetNodeId = r[s.routeIdx];
+          s.activityDesc = '小息剛走出 Grade 1–6 課室';
+        }
+        // 2 Quiet Readers in 1/F Library
+        [[18.5, 4.2, -35.5, 0], [22.5, 4.2, -36.5, Math.PI]].forEach(([rx, ry, rz, ryaw], idx) => {
+          const s = this.students[16 + idx];
+          if (!place(s, rx, ry, rz, ryaw)) return;
+          s.state = 'STATE_READ';
+          s.bookProp.visible = true;
+          s.activityDesc = '正在一樓小學圖書館專心閱讀故事書';
+        });
+      } else {
+        // =======================================================================
+        // DESKTOP HOTSPOT 1: 東南草地足球場與跑道 (14 students: 10 football + 4 track runners!)
+        // =======================================================================
       this.soccerBall.position.set(35.0, 0.28, 17.0);
       this.ballVel.set(5.2, 0, -4.4);
       const fbPositions = [
@@ -982,6 +1065,7 @@ export class CampusNPCManager {
         s.pauseTimer = 0.3;
         s.activityDesc = '正在一樓中庭環形走廊散步俯瞰中庭';
       }
+      } // end desktop RECESS branch
     }
 
     // =========================================================================

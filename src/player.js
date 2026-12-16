@@ -454,6 +454,41 @@ export class CampusPlayerController {
     window.addEventListener('pointerup', endCamPointer);
     window.addEventListener('pointercancel', endCamPointer);
 
+    // Two-finger pinch-to-zoom on mobile touchscreens
+    let pinchStartDist = 0;
+    this.domElement.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 2) {
+          pinchStartDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      },
+      { passive: true }
+    );
+    this.domElement.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const curDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          const delta = pinchStartDist - curDist;
+          pinchStartDist = curDist;
+          if (this.cameraMode === 'follow') {
+            this.camDistance = THREE.MathUtils.clamp(this.camDistance + delta * 0.035, 4.5, 26);
+          } else {
+            this.overviewDistance = THREE.MathUtils.clamp(this.overviewDistance + delta * 0.25, 32, 155);
+          }
+        }
+      },
+      { passive: false }
+    );
+
     this.domElement.addEventListener(
       'wheel',
       (e) => {

@@ -2,12 +2,30 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>香港浸會大學附屬學校王錦輝中小學 — 3D 超真實感校園漫遊</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
   <div id="canvas-container"></div>
+
+  <!-- Error Diagnostic Top Banner (Only shown if a JS or model error occurs) -->
+  <div id="error-banner" class="error-banner hidden" role="alert">
+    <span id="error-banner-text">發生錯誤</span>
+    <button id="error-banner-close" class="error-banner-close" aria-label="關閉">×</button>
+  </div>
+
+  <!-- WebGL Context Lost Recovery Overlay (Prevents silent black screen on low-RAM phones) -->
+  <div id="webgl-lost-overlay" class="char-modal-backdrop hidden">
+    <div class="char-modal-card" style="max-width: 380px;">
+      <div class="char-modal-badge">記憶體保護提示</div>
+      <h2 class="char-modal-title">📱 手機顯示記憶體暫時不足</h2>
+      <p style="font-size: 13.5px; color: #475569; margin-bottom: 18px; line-height: 1.55;">
+        WebGL 畫面暫時中斷，請點擊下方按鈕重新載入 3D 校園（建議關閉其他背景分頁會更順暢）。
+      </p>
+      <button type="button" class="char-start-btn" onclick="location.reload()">🔄 重新載入校園</button>
+    </div>
+  </div>
 
   <!-- Loading Overlay -->
   <div id="loading-screen">

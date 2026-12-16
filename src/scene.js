@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 
+export function isMobileDevice() {
+  return (
+    window.innerWidth <= 900 ||
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+  );
+}
+
 /**
- * Photorealistic Scene, Balanced Exposure (0.92), High-Res 4096x4096 Shadows,
- * Hong Kong Natural Daylight Rig, and Curved Urban Surroundings (On Muk Lane).
+ * Photorealistic Scene, Balanced Exposure (0.92), High-Res Shadows (Desktop) /
+ * Memory-Safe High-FPS Mode (Mobile), Hong Kong Daylight Rig & Curved Urban Surroundings.
  */
 export async function createCampusScene(container, modelLoader) {
+  const isMobile = isMobileDevice();
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xc7d6e4, 0.0014);
 
@@ -18,17 +26,26 @@ export async function createCampusScene(container, modelLoader) {
   camera.position.set(-8, 6.5, 48);
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isMobile, // Disable MSAA on mobile to save GPU memory & prevent Safari OOM
     powerPreference: 'high-performance',
   });
   renderer.setSize(container.clientWidth, container.clientHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
+  renderer.setPixelRatio(
+    isMobile ? Math.min(window.devicePixelRatio, 1.25) : Math.min(window.devicePixelRatio, 2)
+  );
+  renderer.shadowMap.enabled = !isMobile; // Disable dynamic shadow map on mobile to free VRAM
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.92; // Prevents blown-out white rooftops in aerial view
+  renderer.toneMappingExposure = 0.92;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
+
+  // WebGL Context Lost Guard (shows friendly reload overlay instead of silent black screen)
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    const overlay = document.getElementById('webgl-lost-overlay');
+    if (overlay) overlay.classList.remove('hidden');
+  });
 
   // Procedural Physically-Based Hong Kong Sky
   const sky = new Sky();
@@ -77,8 +94,9 @@ export async function createCampusScene(container, modelLoader) {
 
   const sunLight = new THREE.DirectionalLight(0xfff1dc, 2.45);
   sunLight.position.copy(sun).multiplyScalar(125);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(4096, 4096); // Ultra-crisp architectural shadows
+  sunLight.castShadow = !isMobile;
+  const shadowRes = isMobile ? 512 : 4096;
+  sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   sunLight.shadow.camera.near = 15;
   sunLight.shadow.camera.far = 290;
   const d = 82;

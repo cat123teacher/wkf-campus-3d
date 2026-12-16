@@ -131,8 +131,8 @@ export class CampusUI {
     const toggleBtn = document.getElementById('nav-toggle-btn');
     const navBody = document.getElementById('nav-body');
 
-    // Auto-collapse menu on narrow mobile screens so viewport stays clean
-    if (window.innerWidth <= 720) {
+    // Auto-collapse menu on mobile/tablet screens so 85%+ viewport stays open for 3D campus
+    if (window.innerWidth <= 900) {
       navBody.classList.add('collapsed');
       toggleBtn.setAttribute('aria-expanded', 'false');
     }

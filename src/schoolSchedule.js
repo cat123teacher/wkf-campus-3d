@@ -71,6 +71,20 @@ export class SchoolScheduleManager {
     this.autoAdvance = true;
     this.muted = false;
     this._audioCtx = null;
+    this._userInteracted = false;
+
+    // Unlock Web Audio ONLY after a real user tap/click (prevents mobile autoplay/mute errors)
+    const unlockAudio = () => {
+      this._userInteracted = true;
+      try {
+        if (this._audioCtx && this._audioCtx.state === 'suspended') {
+          this._audioCtx.resume().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true, passive: true });
 
     // Smooth lighting interpolation targets
     this._targetSunColor = new THREE.Color();
@@ -151,6 +165,7 @@ export class SchoolScheduleManager {
    * (zero external audio files, never throws even if browser blocks autoplay before click).
    */
   playSchoolBell(periodId) {
+    if (!this._userInteracted) return; // Never initialize AudioContext before user gesture on mobile
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
