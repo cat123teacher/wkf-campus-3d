@@ -436,6 +436,11 @@ export class CampusNPCManager {
   }
 
   async _loadRoleTemplate(roleKey) {
+    if (this.isMobile) {
+      // Mobile Safari memory guard: use lightweight formal-uniform procedural models (saves ~160MB VRAM!)
+      this._templates.set(roleKey, null);
+      return null;
+    }
     if (this._templates.has(roleKey)) return this._templates.get(roleKey);
     const cfg = NPC_GLB_CONFIG[roleKey];
     try {

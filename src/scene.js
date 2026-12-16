@@ -27,12 +27,13 @@ export async function createCampusScene(container, modelLoader) {
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !isMobile, // Disable MSAA on mobile to save GPU memory & prevent Safari OOM
-    powerPreference: 'high-performance',
+    powerPreference: isMobile ? 'default' : 'high-performance',
   });
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(
-    isMobile ? Math.min(window.devicePixelRatio, 1.25) : Math.min(window.devicePixelRatio, 2)
+    isMobile ? Math.min(window.devicePixelRatio, 1.0) : Math.min(window.devicePixelRatio, 2)
   );
+  renderer.debug.checkShaderErrors = !isMobile; // Prevents iOS Safari null getShaderInfoLog crash
   renderer.shadowMap.enabled = !isMobile; // Disable dynamic shadow map on mobile to free VRAM
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -47,45 +48,50 @@ export async function createCampusScene(container, modelLoader) {
     if (overlay) overlay.classList.remove('hidden');
   });
 
-  // Procedural Physically-Based Hong Kong Sky
-  const sky = new Sky();
-  sky.scale.setScalar(500);
-  scene.add(sky);
-
-  const skyUniforms = sky.material.uniforms;
-  skyUniforms['turbidity'].value = 5.0;
-  skyUniforms['rayleigh'].value = 1.6;
-  skyUniforms['mieCoefficient'].value = 0.005;
-  skyUniforms['mieDirectionalG'].value = 0.8;
-
   const sun = new THREE.Vector3();
-  const phi = THREE.MathUtils.degToRad(90 - 38); // 38° afternoon elevation for deep, sculptural shadows
-  const theta = THREE.MathUtils.degToRad(128);   // South-East sun casting crisp diagonal shadows across campus
+  const phi = THREE.MathUtils.degToRad(90 - 38); // 38° afternoon elevation
+  const theta = THREE.MathUtils.degToRad(128);
   sun.setFromSphericalCoords(1, phi, theta);
-  skyUniforms['sunPosition'].value.copy(sun);
 
-  // PMREM Environment Map (tries /models/sky_hk.hdr first, falls back to procedural Sky PMREM)
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  pmremGenerator.compileEquirectangularShader();
-
-  const externalHDRI = await modelLoader.tryLoadHDRI(`${import.meta.env.BASE_URL}models/sky_hk.hdr`);
-  if (externalHDRI) {
-    scene.environment = pmremGenerator.fromEquirectangular(externalHDRI).texture;
-    externalHDRI.dispose();
+  if (isMobile) {
+    // Lightweight sky background on mobile (avoids heavy PMREM + Sky shader VRAM spike on iOS Safari)
+    scene.background = new THREE.Color(0x9ec5e8);
   } else {
-    const envScene = new THREE.Scene();
-    const envSky = new Sky();
-    envSky.scale.setScalar(100);
-    envSky.material.uniforms['turbidity'].value = 5.0;
-    envSky.material.uniforms['rayleigh'].value = 1.6;
-    envSky.material.uniforms['mieCoefficient'].value = 0.005;
-    envSky.material.uniforms['mieDirectionalG'].value = 0.8;
-    envSky.material.uniforms['sunPosition'].value.copy(sun);
-    envScene.add(envSky);
-    scene.environment = pmremGenerator.fromScene(envScene, 0.04).texture;
+    // Procedural Physically-Based Hong Kong Sky (Desktop Ultra Quality)
+    const sky = new Sky();
+    sky.scale.setScalar(500);
+    scene.add(sky);
+
+    const skyUniforms = sky.material.uniforms;
+    skyUniforms['turbidity'].value = 5.0;
+    skyUniforms['rayleigh'].value = 1.6;
+    skyUniforms['mieCoefficient'].value = 0.005;
+    skyUniforms['mieDirectionalG'].value = 0.8;
+    skyUniforms['sunPosition'].value.copy(sun);
+
+    // PMREM Environment Map (tries HDRI first, falls back to procedural Sky PMREM)
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+
+    const externalHDRI = await modelLoader.tryLoadHDRI(`${import.meta.env.BASE_URL}models/sky_hk.hdr`);
+    if (externalHDRI) {
+      scene.environment = pmremGenerator.fromEquirectangular(externalHDRI).texture;
+      externalHDRI.dispose();
+    } else {
+      const envScene = new THREE.Scene();
+      const envSky = new Sky();
+      envSky.scale.setScalar(100);
+      envSky.material.uniforms['turbidity'].value = 5.0;
+      envSky.material.uniforms['rayleigh'].value = 1.6;
+      envSky.material.uniforms['mieCoefficient'].value = 0.005;
+      envSky.material.uniforms['mieDirectionalG'].value = 0.8;
+      envSky.material.uniforms['sunPosition'].value.copy(sun);
+      envScene.add(envSky);
+      scene.environment = pmremGenerator.fromScene(envScene, 0.04).texture;
+    }
+    scene.environmentIntensity = 0.55;
+    pmremGenerator.dispose();
   }
-  scene.environmentIntensity = 0.55; // Balanced IBL so glass reflects sky without washing out walls
-  pmremGenerator.dispose();
 
   // Balanced Natural Daylight Rig (low ambient so shadow crevices stay rich & dimensional)
   const hemiLight = new THREE.HemisphereLight(0xbdd4eb, 0x4d5156, 0.44);

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { isMobileDevice } from './scene.js';
 
 /**
  * External .GLB Model Registry & Scale Configuration
@@ -210,6 +211,12 @@ export class CampusModelLoader {
   async loadOrFallback(key, fallbackFactory) {
     const cfg = MODEL_CONFIG[key];
     if (!cfg) {
+      return { object: fallbackFactory(), isExternal: false, animations: [] };
+    }
+
+    // On mobile (iOS Safari / Android), use lightweight high-detail procedural PBR models
+    // instead of loading 80MB+ of uncompressed 2K/4K GLB textures that cause Safari WebGL OOM!
+    if (isMobileDevice()) {
       return { object: fallbackFactory(), isExternal: false, animations: [] };
     }
 

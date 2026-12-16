@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from './scene.js';
 
 /**
  * Procedural PBR Texture & Material Library
@@ -537,6 +538,7 @@ function createRoofWaterproofTexture() {
  * Build and return the shared PBR Material Palette
  */
 export function createMaterialLibrary() {
+  const isMobile = isMobileDevice();
   const brick = createRedBrickTextures();
   const atriumTile = createAtriumTileTextures();
   const concreteBump = createConcreteBump();
@@ -634,14 +636,16 @@ export function createMaterialLibrary() {
       roughness: 0.48,
       metalness: 0.62,
     }),
-    architecturalGlass: new THREE.MeshPhysicalMaterial({
-      color: 0x253b52,
-      roughness: 0.08,
-      metalness: 0.36,
-      reflectivity: 0.95,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-    }),
+    architecturalGlass: isMobile
+      ? new THREE.MeshStandardMaterial({ color: 0x2a4562, roughness: 0.18, metalness: 0.45 })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x253b52,
+          roughness: 0.08,
+          metalness: 0.36,
+          reflectivity: 0.95,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.08,
+        }),
     warmBeigeWall: new THREE.MeshStandardMaterial({
       color: 0xd4c7b0,
       bumpMap: concreteBump,
@@ -722,39 +726,63 @@ export function createMaterialLibrary() {
       metalness: 0.5,
     }),
 
-    // Photorealistic Physical Glass Materials
-    frostedGlass: new THREE.MeshPhysicalMaterial({
-      color: 0xdde8ee,
-      transmission: 0.65,
-      opacity: 0.42,
-      transparent: true,
-      roughness: 0.22,
-      metalness: 0.05,
-      ior: 1.5,
-      thickness: 0.06,
-      reflectivity: 0.65,
-    }),
-    clearCurtainGlass: new THREE.MeshPhysicalMaterial({
-      color: 0xcbe4f5,
-      transmission: 0.76,
-      opacity: 0.52,
-      transparent: true,
-      roughness: 0.08,
-      metalness: 0.08,
-      ior: 1.52,
-      thickness: 0.1,
-      reflectivity: 0.85,
-    }),
-    skylightGlass: new THREE.MeshPhysicalMaterial({
-      color: 0xd8eefc,
-      transmission: 0.78,
-      opacity: 0.42,
-      transparent: true,
-      roughness: 0.1,
-      metalness: 0.05,
-      ior: 1.48,
-      reflectivity: 0.8,
-    }),
+    // Photorealistic Physical Glass (Desktop) / Lightweight Transparent Glass (Mobile — avoids heavy transmission FBO!)
+    frostedGlass: isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: 0xdde8ee,
+          transparent: true,
+          opacity: 0.42,
+          roughness: 0.3,
+          metalness: 0.1,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0xdde8ee,
+          transmission: 0.65,
+          opacity: 0.42,
+          transparent: true,
+          roughness: 0.22,
+          metalness: 0.05,
+          ior: 1.5,
+          thickness: 0.06,
+          reflectivity: 0.65,
+        }),
+    clearCurtainGlass: isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: 0xcbe4f5,
+          transparent: true,
+          opacity: 0.36,
+          roughness: 0.12,
+          metalness: 0.2,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0xcbe4f5,
+          transmission: 0.76,
+          opacity: 0.52,
+          transparent: true,
+          roughness: 0.08,
+          metalness: 0.08,
+          ior: 1.52,
+          thickness: 0.1,
+          reflectivity: 0.85,
+        }),
+    skylightGlass: isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: 0xd8eefc,
+          transparent: true,
+          opacity: 0.3,
+          roughness: 0.15,
+          metalness: 0.1,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0xd8eefc,
+          transmission: 0.78,
+          opacity: 0.42,
+          transparent: true,
+          roughness: 0.1,
+          metalness: 0.05,
+          ior: 1.48,
+          reflectivity: 0.8,
+        }),
     wireFence: new THREE.MeshStandardMaterial({
       color: 0x3b4a42,
       roughness: 0.6,
