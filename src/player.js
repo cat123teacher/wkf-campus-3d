@@ -1,0 +1,804 @@
+import * as THREE from 'three';
+import {
+  CAMPUS_DIMS,
+  COLLIDERS_1F,
+  COLLIDERS_GF,
+  GRAND_STAIR,
+  STAIR_BASIS,
+  WALKABLE_1F_ZONES,
+  worldToStairLocal,
+} from './campusConfig.js';
+
+/** Procedural Tartan Plaid Texture for Girl Formal Skirt & Bow Tie */
+function createPlayerTartanTex() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1f5e8a';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = 'rgba(26, 128, 86, 0.72)';
+  for (let i = 0; i < 256; i += 64) {
+    ctx.fillRect(i, 0, 28, 256);
+    ctx.fillRect(0, i, 256, 28);
+  }
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+  for (let i = 36; i < 256; i += 64) {
+    ctx.fillRect(i, 0, 6, 256);
+    ctx.fillRect(0, i, 256, 6);
+  }
+  ctx.fillStyle = '#d43535';
+  for (let i = 13; i < 256; i += 64) {
+    ctx.fillRect(i, 0, 2, 256);
+    ctx.fillRect(0, i, 256, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Procedural Navy Necktie with Two Diagonal Orange Stripes for Boy Formal Uniform */
+function createPlayerBoyTieTex() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 192;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#14264a';
+  ctx.fillRect(0, 0, 64, 192);
+  ctx.strokeStyle = '#e8781a';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(-10, 72);
+  ctx.lineTo(74, 46);
+  ctx.moveTo(-10, 102);
+  ctx.lineTo(74, 76);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Procedural Primary School Student Fallback (supports Boy/Girl x Formal/PE Uniform!)
+ * Boy Formal: white long-sleeve shirt + crest + navy necktie w/ 2 orange stripes + navy trousers + black shoes
+ * Girl Formal: white short-sleeve blouse + tartan bow tie + pleated tartan skirt + white socks + black Mary Janes + twin braids
+ * PE Uniform: purple short-sleeve PE jersey + dark navy shorts + white sneakers (preserving boy/girl hairstyles!)
+ */
+function createProceduralStudent(gender = 'girl', uniformType = 'formal') {
+  const root = new THREE.Group();
+  root.name = `ProceduralStudent_${gender}_${uniformType}`;
+  const isGirl = gender === 'girl';
+  const isFormal = uniformType === 'formal';
+  const sc = isGirl ? 0.90 : 0.94; // 1.25m girl vs 1.30m boy
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4ccb0, roughness: 0.65 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x221c18, roughness: 0.78 });
+  const topMat = new THREE.MeshStandardMaterial({
+    color: isFormal ? 0xf6f7f9 : 0x6b3fa0,
+    roughness: 0.62,
+  });
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x1a2b4c, roughness: 0.72 });
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: isFormal ? 0x1b1e23 : 0xf6f7f9,
+    roughness: 0.42,
+  });
+  const sockMat = new THREE.MeshStandardMaterial({ color: 0xf6f7f9, roughness: 0.72 });
+  const crestMat = new THREE.MeshStandardMaterial({ color: 0xe5b949, roughness: 0.35, metalness: 0.4 });
+
+  const bodyGroup = new THREE.Group();
+  bodyGroup.position.y = 0.74 * sc;
+  root.add(bodyGroup);
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16 * sc, 0.27 * sc, 8, 14), topMat);
+  torso.position.y = 0.21 * sc;
+  torso.castShadow = true;
+  bodyGroup.add(torso);
+
+  if (isFormal) {
+    // School crest badge on left chest
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.015), crestMat);
+    crest.position.set(0.075 * sc, 0.27 * sc, 0.15 * sc);
+    bodyGroup.add(crest);
+
+    if (isGirl) {
+      const tartanMat = new THREE.MeshStandardMaterial({ map: createPlayerTartanTex(), roughness: 0.68 });
+      const bow = new THREE.Mesh(new THREE.BoxGeometry(0.11 * sc, 0.06 * sc, 0.03), tartanMat);
+      bow.position.set(0, 0.34 * sc, 0.15 * sc);
+      bodyGroup.add(bow);
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.155 * sc, 0.245 * sc, 0.32 * sc, 16),
+        tartanMat
+      );
+      skirt.position.y = -0.05 * sc;
+      skirt.castShadow = true;
+      bodyGroup.add(skirt);
+    } else {
+      const tieMat = new THREE.MeshStandardMaterial({ map: createPlayerBoyTieTex(), roughness: 0.55 });
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.055 * sc, 0.24 * sc, 0.02), tieMat);
+      tie.position.set(0, 0.22 * sc, 0.155 * sc);
+      bodyGroup.add(tie);
+      const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * sc, 0.17 * sc, 0.16 * sc, 14), navyMat);
+      waist.position.y = 0.0;
+      bodyGroup.add(waist);
+    }
+  } else {
+    const shortsWaist = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * sc, 0.17 * sc, 0.17 * sc, 14), navyMat);
+    shortsWaist.position.y = 0.0;
+    shortsWaist.castShadow = true;
+    bodyGroup.add(shortsWaist);
+  }
+
+  // Head + Gender-distinct Hairstyle
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 0.56 * sc;
+  bodyGroup.add(headGroup);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15 * sc, 16, 14), skinMat);
+  head.castShadow = true;
+  headGroup.add(head);
+
+  const hair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.158 * sc, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    hairMat
+  );
+  hair.position.y = 0.015 * sc;
+  hair.rotation.x = -0.14;
+  hair.castShadow = true;
+  headGroup.add(hair);
+
+  if (isGirl) {
+    // Twin braids for girl
+    for (const side of [-1, 1]) {
+      const braid = new THREE.Mesh(new THREE.CapsuleGeometry(0.036 * sc, 0.17 * sc, 5, 8), hairMat);
+      braid.position.set(side * 0.14 * sc, -0.09 * sc, -0.04 * sc);
+      braid.castShadow = true;
+      headGroup.add(braid);
+    }
+  }
+
+  const eyeGeo = new THREE.SphereGeometry(0.016 * sc, 8, 8);
+  const leftEye = new THREE.Mesh(eyeGeo, hairMat);
+  leftEye.position.set(-0.052 * sc, 0.01 * sc, 0.135 * sc);
+  headGroup.add(leftEye);
+  const rightEye = new THREE.Mesh(eyeGeo, hairMat);
+  rightEye.position.set(0.052 * sc, 0.01 * sc, 0.135 * sc);
+  headGroup.add(rightEye);
+
+  // Articulated Arms
+  const makeArm = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.21 * sc, 0.34 * sc, 0);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * sc, 0.05 * sc, 0.16 * sc, 10), topMat);
+    sleeve.position.y = -0.07 * sc;
+    sleeve.castShadow = true;
+    pivot.add(sleeve);
+    const lowerArmMat = isFormal && !isGirl ? topMat : skinMat; // Long sleeve for boy formal
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.04 * sc, 0.22 * sc, 6, 10), lowerArmMat);
+    arm.position.y = -0.25 * sc;
+    arm.castShadow = true;
+    pivot.add(arm);
+    bodyGroup.add(pivot);
+    return pivot;
+  };
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+
+  // Articulated Legs
+  const makeLeg = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.088 * sc, 0.69 * sc, 0);
+    if (isFormal && !isGirl) {
+      // Boy long navy trousers
+      const trouser = new THREE.Mesh(new THREE.CapsuleGeometry(0.056 * sc, 0.44 * sc, 6, 10), navyMat);
+      trouser.position.y = -0.3 * sc;
+      trouser.castShadow = true;
+      pivot.add(trouser);
+    } else {
+      if (!isFormal) {
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.068 * sc, 0.06 * sc, 0.2 * sc, 10), navyMat);
+        upper.position.y = -0.1 * sc;
+        pivot.add(upper);
+      }
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.046 * sc, 0.28 * sc, 6, 10), skinMat);
+      shin.position.y = -0.36 * sc;
+      shin.castShadow = true;
+      pivot.add(shin);
+      if (isFormal && isGirl) {
+        const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * sc, 0.046 * sc, 0.13 * sc, 8), sockMat);
+        sock.position.y = -0.55 * sc;
+        pivot.add(sock);
+      }
+    }
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.1 * sc, 0.08 * sc, 0.19 * sc), shoeMat);
+    shoe.position.set(0, -0.64 * sc, 0.03 * sc);
+    shoe.castShadow = true;
+    pivot.add(shoe);
+    root.add(pivot);
+    return pivot;
+  };
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
+
+  root.userData.rig = { bodyGroup, leftArm, rightArm, leftLeg, rightLeg, baseY: 0.74 * sc };
+  return root;
+}
+
+/**
+ * Player Controller, Multi-floor Stair Physics, Click-to-Move Pathing & Dual Camera Modes
+ */
+export class CampusPlayerController {
+  constructor({ scene, camera, domElement, modelLoader, walkableMeshes }) {
+    this.scene = scene;
+    this.camera = camera;
+    this.domElement = domElement;
+    this.modelLoader = modelLoader;
+    this.walkableMeshes = walkableMeshes;
+
+    // Player state
+    this.playerGroup = new THREE.Group();
+    this.playerGroup.position.set(-11.5, 0, 38.0); // South main entrance forecourt spawn (v2)
+    this.scene.add(this.playerGroup);
+
+    this.facingYaw = Math.PI; // Facing North (-Z) toward main portico
+    this.speed = 6.2; // meters/sec
+    this.radius = 0.30; // Optimized for smooth doorway & 1.0m classroom aisle navigation
+    this.walkPhase = 0;
+    this.mixer = null;
+
+    // Input state
+    this.keys = new Set();
+    this.joystick = { x: 0, y: 0, magnitude: 0 };
+    this.waypoints = [];
+
+    // Reusable math vectors for camera-relative 360° movement & quaternion.slerp turning
+    this._camFwd = new THREE.Vector3();
+    this._camRight = new THREE.Vector3();
+    this._upVec = new THREE.Vector3(0, 1, 0);
+    this._targetQuat = new THREE.Quaternion();
+
+    // Camera state
+    this.cameraMode = 'follow'; // 'follow' | 'overview'
+    this.camYaw = 0; // 0 = camera behind player looking North (-Z)
+    this.camPitch = 0.26; // radians above horizon
+    this.camDistance = 7.2;
+    this.overviewTarget = new THREE.Vector3(-4, 2, 0);
+    this.overviewDistance = 92;
+    this.overviewPitch = 0.78;
+    this.overviewYaw = 0.25;
+
+    // Multi-touch safe pointer interaction (tracks only its own camera pointerId!)
+    this._dragging = false;
+    this._camPointerId = null;
+    this._pointerDownPos = { x: 0, y: 0 };
+    this._lastPointerPos = { x: 0, y: 0 };
+    this._raycaster = new THREE.Raycaster();
+
+    // Animated click-to-move destination marker
+    this.clickMarker = this._createClickMarker();
+    this.scene.add(this.clickMarker);
+
+    this._bindEvents();
+  }
+
+  async initModel(gender = 'girl', uniformType = 'formal') {
+    await this.switchPlayerCharacter(gender, uniformType);
+  }
+
+  /**
+   * Seamless in-place Dual-Protagonist character swap (preserves exact X, Y, Z, floor, facing & camera!)
+   * 3-Tier Loading Priority:
+   *   1. Dedicated protagonist GLB (/models/student_player_{boy|girl}_walk.glb + _run.glb)
+   *   2. Shared campus NPC rigged GLB (/models/npcs/npc_{boy|girl}_walk.glb via SkeletonUtils.clone)
+   *   3. Detailed formal/PE uniform procedural fallback
+   */
+  async switchPlayerCharacter(gender = 'girl', uniformType = 'formal') {
+    this.gender = gender;
+    this.uniformType = uniformType;
+
+    // Cleanly dispose previous AnimationMixer & remove previous model (zero memory leaks!)
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+      if (this.model) this.mixer.uncacheRoot(this.model);
+      this.mixer = null;
+    }
+    if (this.model) {
+      this.playerGroup.remove(this.model);
+      this.model = null;
+    }
+
+    let res = { object: null, isExternal: false, animations: [] };
+    let runClipKey = null;
+
+    if (uniformType === 'formal') {
+      // Tier 1: Dedicated protagonist GLB
+      const dedicatedKey = gender === 'boy' ? 'student_player_boy_walk' : 'student_player_girl_walk';
+      runClipKey = gender === 'boy' ? 'student_player_boy_run' : 'student_player_girl_run';
+      res = await this.modelLoader.loadOrFallback(dedicatedKey, () => null);
+
+      // Tier 2: Shared campus NPC rigged formal-uniform GLB (zero extra credits!)
+      if (!res.isExternal) {
+        const npcKey = gender === 'boy' ? 'npc_boy_walk' : 'npc_girl_walk';
+        res = await this.modelLoader.loadOrFallback(npcKey, () => null);
+      }
+    } else if (uniformType === 'pe' && gender === 'girl') {
+      // Purple PE uniform girl already exists as student_player_walk.glb!
+      runClipKey = 'student_player_run';
+      res = await this.modelLoader.loadOrFallback('student_player_walk', () => null);
+    }
+
+    // Tier 3: High-detail procedural formal/PE uniform fallback
+    if (!res.isExternal || !res.object) {
+      res = {
+        object: createProceduralStudent(gender, uniformType),
+        isExternal: false,
+        animations: [],
+      };
+    }
+
+    this.model = res.object;
+    this.isExternalModel = res.isExternal;
+    this.playerGroup.add(this.model);
+
+    // Skeletal AnimationMixer setup with smooth crossFadeTo (Idle / Walk / Run)
+    this.actions = {};
+    this.activeActionName = null;
+
+    if (res.isExternal && res.animations.length > 0) {
+      this.mixer = new THREE.AnimationMixer(this.model);
+      const walkClip = res.animations[0];
+
+      const idleClip = THREE.AnimationUtils.subclip(walkClip, 'Idle', 0, 1, 30);
+      this.actions.idle = this.mixer.clipAction(idleClip);
+      this.actions.idle.play();
+
+      this.actions.walk = this.mixer.clipAction(walkClip);
+      this.actions.walk.enabled = true;
+      this.actions.walk.setEffectiveWeight(0);
+      this.actions.walk.play();
+
+      if (runClipKey) {
+        const runClips = await this.modelLoader.tryLoadClips(runClipKey);
+        if (runClips.length > 0) {
+          this.actions.run = this.mixer.clipAction(runClips[0]);
+          this.actions.run.enabled = true;
+          this.actions.run.setEffectiveWeight(0);
+          this.actions.run.play();
+        }
+      }
+
+      this.activeActionName = 'idle';
+    }
+  }
+
+  _switchAnim(targetName, fadeDuration = 0.2) {
+    if (!this.mixer || this.activeActionName === targetName) return;
+    const nextAction = this.actions[targetName];
+    if (!nextAction) return;
+    const prevAction = this.actions[this.activeActionName];
+    nextAction.reset();
+    nextAction.enabled = true;
+    nextAction.setEffectiveWeight(1);
+    if (prevAction && prevAction !== nextAction) {
+      prevAction.crossFadeTo(nextAction, fadeDuration, false);
+    } else {
+      nextAction.play();
+    }
+    this.activeActionName = targetName;
+  }
+
+  _createClickMarker() {
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.28, 0.44, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd43b,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    g.add(ring);
+    g.visible = false;
+    return g;
+  }
+
+  _bindEvents() {
+    window.addEventListener('keydown', (e) => {
+      this.keys.add(e.code);
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        this.clearWaypoints();
+      }
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+    this.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (this._camPointerId !== null) return; // Ignore extra pointers while already orbiting
+      this._dragging = true;
+      this._camPointerId = e.pointerId;
+      this._pointerDownPos = { x: e.clientX, y: e.clientY };
+      this._lastPointerPos = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this._dragging || e.pointerId !== this._camPointerId) return;
+      const dx = e.clientX - this._lastPointerPos.x;
+      const dy = e.clientY - this._lastPointerPos.y;
+      this._lastPointerPos = { x: e.clientX, y: e.clientY };
+
+      if (this.cameraMode === 'follow') {
+        this.camYaw -= dx * 0.0055;
+        this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0045, 0.12, 1.18);
+      } else {
+        this.overviewYaw -= dx * 0.005;
+        this.overviewPitch = THREE.MathUtils.clamp(this.overviewPitch + dy * 0.0045, 0.32, 1.42);
+      }
+    });
+
+    const endCamPointer = (e) => {
+      if (!this._dragging || e.pointerId !== this._camPointerId) return;
+      this._dragging = false;
+      this._camPointerId = null;
+      const moved = Math.hypot(
+        e.clientX - this._pointerDownPos.x,
+        e.clientY - this._pointerDownPos.y
+      );
+      if (e.type === 'pointerup' && moved < 6) {
+        this._handleGroundClick(e.clientX, e.clientY);
+      }
+    };
+    window.addEventListener('pointerup', endCamPointer);
+    window.addEventListener('pointercancel', endCamPointer);
+
+    this.domElement.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (this.cameraMode === 'follow') {
+          this.camDistance = THREE.MathUtils.clamp(this.camDistance + e.deltaY * 0.01, 4.5, 26);
+        } else {
+          this.overviewDistance = THREE.MathUtils.clamp(
+            this.overviewDistance + e.deltaY * 0.06,
+            32,
+            155
+          );
+        }
+      },
+      { passive: false }
+    );
+  }
+
+  setJoystick(x, y, magnitude = Math.min(1, Math.hypot(x, y))) {
+    this.joystick.x = x;
+    this.joystick.y = y;
+    this.joystick.magnitude = magnitude;
+    if (magnitude > 0) {
+      // Immediately cancel any active click-to-move auto-pathing when joystick is pushed
+      this.clearWaypoints();
+    }
+  }
+
+  setCameraMode(mode) {
+    this.cameraMode = mode;
+  }
+
+  clearWaypoints() {
+    this.waypoints = [];
+    this.clickMarker.visible = false;
+  }
+
+  teleportTo(pos, lookAtPos) {
+    this.clearWaypoints();
+    this.playerGroup.position.set(pos[0], pos[1], pos[2]);
+    if (lookAtPos) {
+      const dx = lookAtPos[0] - pos[0];
+      const dz = lookAtPos[2] - pos[2];
+      this.facingYaw = Math.atan2(dx, dz);
+      this.camYaw = Math.atan2(-dx, -dz);
+    }
+    if (this.cameraMode === 'overview') {
+      this.overviewTarget.set(pos[0], pos[1], pos[2]);
+    }
+  }
+
+  /**
+   * Click-to-Move Raycast with automatic multi-floor routing via the diagonal Grand Staircase!
+   */
+  _handleGroundClick(clientX, clientY) {
+    const rect = this.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this._raycaster.setFromCamera(ndc, this.camera);
+
+    // Filter only currently visible walkable meshes
+    const visibleTargets = this.walkableMeshes.filter((m) => {
+      let cur = m;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    });
+
+    const hits = this._raycaster.intersectObjects(visibleTargets, false);
+    if (hits.length === 0) return;
+
+    const hit = hits[0];
+    const targetFloor = hit.object.userData.walkableFloor || 'GF';
+    const pt = hit.point.clone();
+
+    // Clamp inside campus bounds
+    pt.x = THREE.MathUtils.clamp(pt.x, -CAMPUS_DIMS.halfW + 1.5, CAMPUS_DIMS.halfW - 1.5);
+    pt.z = THREE.MathUtils.clamp(pt.z, -CAMPUS_DIMS.halfD + 1.5, CAMPUS_DIMS.halfD - 1.5);
+
+    const curY = this.playerGroup.position.y;
+    const playerOn1F = curY >= 2.6;
+    const targetOn1F = targetFloor === '1F' || pt.y >= 3.5;
+
+    const path = [];
+    if (!playerOn1F && targetOn1F) {
+      // Automatically route UP the iconic diagonal Grand Staircase!
+      path.push(new THREE.Vector3(STAIR_BASIS.bottomApproach.x, 0, STAIR_BASIS.bottomApproach.z));
+      path.push(new THREE.Vector3(STAIR_BASIS.topApproach.x, CAMPUS_DIMS.f1Y, STAIR_BASIS.topApproach.z));
+    } else if (playerOn1F && !targetOn1F && targetFloor !== 'STAIRS') {
+      // Automatically route DOWN the diagonal Grand Staircase!
+      path.push(new THREE.Vector3(STAIR_BASIS.topApproach.x, CAMPUS_DIMS.f1Y, STAIR_BASIS.topApproach.z));
+      path.push(new THREE.Vector3(STAIR_BASIS.bottomApproach.x, 0, STAIR_BASIS.bottomApproach.z));
+    }
+    path.push(pt);
+
+    this.waypoints = path;
+    this.clickMarker.position.set(pt.x, pt.y + 0.08, pt.z);
+    this.clickMarker.visible = true;
+  }
+
+  /**
+   * Check whether a proposed (x, z) collides with any solid AABB on the given floor
+   */
+  _isBlocked(x, z, colliders) {
+    const r = this.radius;
+    for (const box of colliders) {
+      if (x + r > box.minX && x - r < box.maxX && z + r > box.minZ && z - r < box.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _isInside1FWalkable(x, z) {
+    for (const zone of WALKABLE_1F_ZONES) {
+      if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Resolve movement with accurate diagonal Grand Staircase height & floor/wall collision
+   */
+  _tryMove(nextX, nextZ) {
+    const pos = this.playerGroup.position;
+    nextX = THREE.MathUtils.clamp(nextX, -CAMPUS_DIMS.halfW + 1.2, CAMPUS_DIMS.halfW - 1.2);
+    nextZ = THREE.MathUtils.clamp(nextZ, -CAMPUS_DIMS.halfD + 1.2, CAMPUS_DIMS.halfD - 1.2);
+
+    const local = worldToStairLocal(nextX, nextZ);
+    const halfStairW = GRAND_STAIR.width / 2 - 0.35;
+    const onStairBand =
+      Math.abs(local.u) <= halfStairW &&
+      local.v >= -0.4 &&
+      local.v <= GRAND_STAIR.length + 0.4;
+
+    // 1. Transitioning on / along the diagonal Grand Staircase
+    if (onStairBand) {
+      const t = THREE.MathUtils.clamp(local.v / GRAND_STAIR.length, 0, 1);
+      const stairY = t * GRAND_STAIR.height;
+      // Only snap onto stairs if player is within reasonable vertical reach (prevents teleporting from under stairs)
+      if (Math.abs(stairY - pos.y) <= 1.25) {
+        pos.x = nextX;
+        pos.z = nextZ;
+        pos.y = stairY;
+        return true;
+      }
+    }
+
+    // 2. Currently on 1/F (Y >= 3.2)
+    if (pos.y >= 3.2) {
+      if (this._isInside1FWalkable(nextX, nextZ) && !this._isBlocked(nextX, nextZ, COLLIDERS_1F)) {
+        pos.x = nextX;
+        pos.z = nextZ;
+        pos.y = CAMPUS_DIMS.f1Y;
+        return true;
+      }
+      return false;
+    }
+
+    // 3. Currently on G/F (Y < 1.0)
+    if (pos.y <= 1.0) {
+      if (!this._isBlocked(nextX, nextZ, COLLIDERS_GF)) {
+        pos.x = nextX;
+        pos.z = nextZ;
+        pos.y = 0;
+        return true;
+      }
+      return false;
+    }
+
+    // 4. Mid-staircase: prevent stepping sideways off the stair cheek walls
+    return false;
+  }
+
+  update(dt, elapsed) {
+    const moveDir = new THREE.Vector3();
+
+    // 1. Keyboard + 360° Analog Virtual Joystick input (strictly camera-relative via camera.getWorldDirection)
+    let keyFwd = 0;
+    let keyRight = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) keyFwd += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) keyFwd -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) keyRight += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) keyRight -= 1;
+
+    const joyMag = this.joystick.magnitude;
+    const usingJoystick = joyMag > 0;
+    const forward = usingJoystick ? this.joystick.y : keyFwd;
+    const right = usingJoystick ? this.joystick.x : keyRight;
+    const inputMag = Math.min(1, Math.hypot(forward, right));
+
+    let isMoving = false;
+    const shiftRunning = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const joyRunning = usingJoystick && joyMag > 0.75;
+    const isRunning = shiftRunning || joyRunning;
+
+    // Analog speed curve: gentle walk (1.8..4.8 m/s) when lightly pushed, brisk jog (5.5..7.8 m/s) when pushed > 0.75
+    let moveSpeed = shiftRunning ? 8.0 : 4.8;
+    if (usingJoystick) {
+      moveSpeed = joyRunning
+        ? THREE.MathUtils.lerp(5.4, 7.8, (joyMag - 0.75) / 0.25)
+        : THREE.MathUtils.lerp(1.8, 4.8, joyMag / 0.75);
+    }
+
+    const prevX = this.playerGroup.position.x;
+    const prevZ = this.playerGroup.position.z;
+
+    if (inputMag > 0.01) {
+      // Project live camera forward vector onto horizontal XZ plane
+      this.camera.getWorldDirection(this._camFwd);
+      this._camFwd.y = 0;
+      if (this._camFwd.lengthSq() < 0.0001) {
+        this._camFwd.set(0, 0, -1);
+      } else {
+        this._camFwd.normalize();
+      }
+      this._camRight.crossVectors(this._camFwd, this._upVec).normalize();
+
+      moveDir
+        .set(0, 0, 0)
+        .addScaledVector(this._camFwd, forward)
+        .addScaledVector(this._camRight, right);
+      if (moveDir.lengthSq() > 0.0001) moveDir.normalize();
+
+      const step = moveSpeed * dt;
+      const cur = this.playerGroup.position;
+      // Axis-separated sliding collision (full G/F, 1/F, classroom & Grand Staircase support)
+      const movedFull = this._tryMove(cur.x + moveDir.x * step, cur.z + moveDir.z * step);
+      if (!movedFull) {
+        this._tryMove(cur.x + moveDir.x * step, cur.z) ||
+          this._tryMove(cur.x, cur.z + moveDir.z * step);
+      }
+      this.facingYaw = Math.atan2(moveDir.x, moveDir.z);
+      isMoving = true;
+    } else if (this.waypoints.length > 0) {
+      // 2. Click-to-Move Waypoint Following
+      const target = this.waypoints[0];
+      const cur = this.playerGroup.position;
+      const dx = target.x - cur.x;
+      const dz = target.z - cur.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist < 0.45) {
+        this.waypoints.shift();
+        if (this.waypoints.length === 0) {
+          this.clickMarker.visible = false;
+        }
+      } else {
+        const step = Math.min(dist, moveSpeed * dt);
+        const vx = (dx / dist) * step;
+        const vz = (dz / dist) * step;
+        const ok =
+          this._tryMove(cur.x + vx, cur.z + vz) ||
+          this._tryMove(cur.x + vx, cur.z) ||
+          this._tryMove(cur.x, cur.z + vz);
+        if (!ok) {
+          this.clearWaypoints();
+        } else {
+          this.facingYaw = Math.atan2(dx, dz);
+          isMoving = true;
+        }
+      }
+    }
+
+    const actualDist = Math.hypot(
+      this.playerGroup.position.x - prevX,
+      this.playerGroup.position.z - prevZ
+    );
+    const actualSpeed = dt > 0.0001 ? actualDist / dt : 0;
+
+    // Smooth 360° character turning via quaternion.slerp
+    this._targetQuat.setFromAxisAngle(this._upVec, this.facingYaw);
+    this.playerGroup.quaternion.slerp(this._targetQuat, Math.min(1, dt * 12));
+
+    // Character skeletal / procedural walking animation synchronized with actual ground speed
+    if (this.mixer) {
+      if (isMoving && actualSpeed > 0.2) {
+        const wantRun = isRunning && !!this.actions.run;
+        this._switchAnim(wantRun ? 'run' : 'walk', 0.18);
+        if (wantRun && this.actions.run) {
+          this.actions.run.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 4.2, 0.75, 1.65));
+        } else if (this.actions.walk) {
+          this.actions.walk.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 2.6, 0.55, 1.85));
+        }
+      } else {
+        this._switchAnim('idle', 0.22);
+      }
+      this.mixer.update(dt);
+    } else if (this.model && this.model.userData.rig) {
+      const rig = this.model.userData.rig;
+      if (isMoving && actualSpeed > 0.2) {
+        this.walkPhase += dt * actualSpeed * 2.3;
+        const swing = Math.sin(this.walkPhase) * (isRunning ? 0.68 : 0.5);
+        rig.leftLeg.rotation.x = swing;
+        rig.rightLeg.rotation.x = -swing;
+        rig.leftArm.rotation.x = -swing * 0.85;
+        rig.rightArm.rotation.x = swing * 0.85;
+        rig.bodyGroup.position.y = (rig.baseY ?? 0.74) + Math.abs(Math.sin(this.walkPhase)) * 0.04;
+      } else {
+        rig.leftLeg.rotation.x *= 0.85;
+        rig.rightLeg.rotation.x *= 0.85;
+        rig.leftArm.rotation.x *= 0.85;
+        rig.rightArm.rotation.x *= 0.85;
+        rig.bodyGroup.position.y = rig.baseY ?? 0.74;
+      }
+    }
+
+    // Animate click destination marker
+    if (this.clickMarker.visible) {
+      const pulse = 1 + Math.sin(elapsed * 6) * 0.14;
+      this.clickMarker.scale.set(pulse, pulse, pulse);
+    }
+
+    // Update Camera
+    this._updateCamera(dt);
+  }
+
+  _updateCamera(dt) {
+    const smooth = Math.min(1, dt * 8.5);
+    if (this.cameraMode === 'follow') {
+      const p = this.playerGroup.position;
+      const target = new THREE.Vector3(p.x, p.y + 1.45, p.z);
+      const horizDist = Math.cos(this.camPitch) * this.camDistance;
+      const desiredPos = new THREE.Vector3(
+        target.x + Math.sin(this.camYaw) * horizDist,
+        target.y + Math.sin(this.camPitch) * this.camDistance,
+        target.z + Math.cos(this.camYaw) * horizDist
+      );
+      this.camera.position.lerp(desiredPos, smooth);
+      this.camera.lookAt(target);
+    } else {
+      const horizDist = Math.cos(this.overviewPitch) * this.overviewDistance;
+      const desiredPos = new THREE.Vector3(
+        this.overviewTarget.x + Math.sin(this.overviewYaw) * horizDist,
+        this.overviewTarget.y + Math.sin(this.overviewPitch) * this.overviewDistance,
+        this.overviewTarget.z + Math.cos(this.overviewYaw) * horizDist
+      );
+      this.camera.position.lerp(desiredPos, smooth);
+      this.camera.lookAt(this.overviewTarget);
+    }
+  }
+}

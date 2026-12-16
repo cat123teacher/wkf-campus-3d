@@ -1,0 +1,201 @@
+import * as THREE from 'three';
+import { createMaterialLibrary } from './materials.js';
+import { CampusModelLoader } from './modelLoader.js';
+import { createCampusScene } from './scene.js';
+import { buildCampusGF } from './campusGF.js';
+import { buildCampus1F } from './campus1F.js';
+import { CampusPlayerController } from './player.js';
+import { CampusUI } from './ui.js';
+import { CampusNPCManager } from './npcManager.js';
+import { SchoolScheduleManager } from './schoolSchedule.js';
+import { VirtualJoystick } from './joystick.js';
+
+function setProgress(pct, text) {
+  const bar = document.getElementById('loader-bar');
+  const status = document.getElementById('loader-status');
+  if (bar) bar.style.width = `${pct}%`;
+  if (status) status.textContent = text;
+}
+
+async function bootstrap() {
+  const container = document.getElementById('canvas-container');
+  const modelLoader = new CampusModelLoader();
+
+  setProgress(18, '初始化超真實感日光與 HDRI 反射環境...');
+  const { scene, camera, renderer, sunLight } = await createCampusScene(container, modelLoader);
+
+  setProgress(38, '生成建築 PBR 材質與紋理...');
+  const mats = createMaterialLibrary();
+
+  setProgress(58, '建構地下層 G/F（正門門樓、東南足球場、西面迴旋處、東北中庭）...');
+  const { gfGroup, upperGroup, walkableMeshes: gfWalkable } = await buildCampusGF(mats, modelLoader);
+  scene.add(gfGroup);
+  scene.add(upperGroup);
+
+  setProgress(76, '建構一樓 1/F（Grade 1–6 六間課室 192 位學生、中庭環形走廊與圖書館）...');
+  const { f1Group, walkableMeshes: f1Walkable, classroomsSystem } = await buildCampus1F(
+    mats,
+    modelLoader,
+    upperGroup
+  );
+  scene.add(f1Group);
+
+  setProgress(88, '載入主角與全校 37 位自由行走 AI 師生...');
+  const walkableMeshes = [...gfWalkable, ...f1Walkable];
+  const playerController = new CampusPlayerController({
+    scene,
+    camera,
+    domElement: renderer.domElement,
+    modelLoader,
+    walkableMeshes,
+  });
+
+  // Load previously saved character preference from localStorage (defaults to girl formal)
+  let savedProfile = { gender: 'girl', uniform: 'formal', name: '' };
+  try {
+    const raw = localStorage.getItem('wkf_player_profile');
+    if (raw) savedProfile = { ...savedProfile, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  await playerController.initModel(savedProfile.gender, savedProfile.uniform);
+
+  const npcManager = new CampusNPCManager(scene);
+  await npcManager.init();
+  if (savedProfile.name) npcManager.setPlayerName(savedProfile.name);
+
+  // Living Campus Schedule Manager (MORNING / CLASS / RECESS / DISMISSAL + Web Audio Bell)
+  const scheduleManager = new SchoolScheduleManager({
+    sunLight,
+    renderer,
+    onPeriodChange: (periodId) => {
+      classroomsSystem?.setSchedulePeriod(periodId);
+      npcManager.setSchedulePeriod(periodId);
+    },
+  });
+
+  // Click-to-Inspect NPC Mini Status Card
+  const npcCardEl = document.getElementById('npc-status-card');
+  const npcMetaEl = document.getElementById('npc-card-meta');
+  const npcTitleEl = document.getElementById('npc-card-title');
+  const npcDescEl = document.getElementById('npc-card-desc');
+  document.getElementById('npc-card-close')?.addEventListener('click', () => {
+    npcCardEl?.classList.add('hidden');
+  });
+
+  const inspectRaycaster = new THREE.Raycaster();
+  let inspectDown = { x: 0, y: 0 };
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    inspectDown = { x: e.clientX, y: e.clientY };
+  });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (Math.hypot(e.clientX - inspectDown.x, e.clientY - inspectDown.y) >= 6) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    inspectRaycaster.setFromCamera(ndc, camera);
+    const info = npcManager.pickNPC(inspectRaycaster);
+    if (info && npcCardEl) {
+      npcMetaEl.textContent = `${info.floorLabel} · ${info.roleLabel}`;
+      npcTitleEl.textContent = info.title;
+      npcDescEl.textContent = info.activityDesc;
+      npcCardEl.classList.remove('hidden');
+    }
+  });
+
+  // 360° Analog Virtual Joystick (Mouse & Multi-Touch)
+  const virtualJoystick = new VirtualJoystick({
+    zoneEl: document.getElementById('joystick-zone'),
+    baseEl: document.getElementById('joystick-base'),
+    knobEl: document.getElementById('joystick-knob'),
+    deadzone: 0.12,
+    onChange: (x, y, magnitude) => {
+      playerController.setJoystick(x, y, magnitude);
+    },
+  });
+
+  const ui = new CampusUI({
+    scene,
+    playerController,
+    gfGroup,
+    f1Group,
+    upperGroup,
+    npcManager,
+    virtualJoystick,
+  });
+
+  setProgress(100, '準備完成！歡迎進入王錦輝中小學 3D 校園');
+  const loadingScreen = document.getElementById('loading-screen');
+  setTimeout(() => {
+    loadingScreen?.classList.add('fade-out');
+    // Show kid-friendly Character Select Modal right after loading completes
+    ui.openCharacterSelect?.();
+  }, 300);
+
+  // Performance Monitor HUD (Toggle visibility with 'P' key)
+  const perfHud = document.getElementById('perf-hud');
+  const perfFpsEl = document.getElementById('perf-fps');
+  const perfCallsEl = document.getElementById('perf-calls');
+  const perfTrisEl = document.getElementById('perf-tris');
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyP' && !e.repeat && perfHud) {
+      perfHud.classList.toggle('hidden');
+    }
+  });
+
+  // Main Animation Loop
+  const clock = new THREE.Clock();
+  let loggedTelemetry = false;
+  let frameCount = 0;
+  let perfAccum = 0;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.getElapsedTime();
+
+    scheduleManager.update(dt);
+    playerController.update(dt, elapsed);
+    classroomsSystem?.update(playerController.playerGroup.position, elapsed);
+    npcManager.update(dt, elapsed, camera, playerController.playerGroup.position, playerController.cameraMode);
+    ui.update(elapsed);
+
+    renderer.render(scene, camera);
+
+    // Update Lightweight Performance HUD every 0.35s
+    frameCount += 1;
+    perfAccum += dt;
+    if (perfAccum >= 0.35) {
+      const fps = Math.round(frameCount / perfAccum);
+      const { calls, triangles } = renderer.info.render;
+      if (perfFpsEl) perfFpsEl.textContent = String(fps);
+      if (perfCallsEl) perfCallsEl.textContent = String(calls);
+      if (perfTrisEl) perfTrisEl.textContent = `${(triangles / 1000).toFixed(1)}k`;
+      frameCount = 0;
+      perfAccum = 0;
+    }
+
+    if (!loggedTelemetry && classroomsSystem) {
+      loggedTelemetry = true;
+      const { calls, triangles } = renderer.info.render;
+      const s = classroomsSystem.stats;
+      console.log('📊 [WKF 3D Campus 效能與課室驗收統計]');
+      console.log(`   • Draw Calls: ${calls} | Triangles: ${triangles.toLocaleString()}`);
+      console.log(
+        `   • 課室數量: ${s.classrooms} 間 (Grade 1–6) | 書桌椅總數: ${s.totalDesks} 套 (InstancedMesh)`
+      );
+      console.log(
+        `   • 學生總人數: ${s.totalStudents} 人 (${s.boys} 男 / ${s.girls} 女，每班嚴格 16 男 16 女)`
+      );
+      console.table(s.tableRows);
+    }
+  }
+  animate();
+}
+
+bootstrap().catch((err) => {
+  console.error('Campus 3D initialization error:', err);
+  setProgress(100, `初始化失敗：${err.message}`);
+});

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>香港浸會大學附屬學校王錦輝中小學 — 3D 超真實感校園漫遊</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-screen">
+    <div class="loader-card">
+      <div class="loader-badge">HKBUAS · WKF</div>
+      <h1>香港浸會大學附屬學校王錦輝中小學</h1>
+      <p class="loader-sub">正在建構 3D 超真實感校園（地下 G/F &amp; 一樓 1/F）...</p>
+      <div class="loader-bar-wrap">
+        <div id="loader-bar" class="loader-bar"></div>
+      </div>
+      <div id="loader-status" class="loader-status">初始化 PBR 材質與日光環境...</div>
+    </div>
+  </div>
+
+  <!-- Top-Left Campus Title & Floor Badge -->
+  <header id="hud-header" class="glass-panel">
+    <div class="school-crest-dot"></div>
+    <div class="header-text">
+      <div class="header-title">王錦輝中小學 3D 校園漫遊</div>
+      <div class="header-meta">
+        <span id="current-floor-badge" class="floor-pill">地下 G/F</span>
+        <span id="current-zone-label">正門前院廣場</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Top-Left Lightweight Performance Monitor Bar (Toggle with 'P' key) -->
+  <div id="perf-hud" class="glass-panel perf-hud" title="按 P 鍵開關效能監測列">
+    <span>FPS <b id="perf-fps">--</b></span>
+    <span class="perf-sep">|</span>
+    <span>Draws <b id="perf-calls">--</b></span>
+    <span class="perf-sep">|</span>
+    <span>Tris <b id="perf-tris">--</b></span>
+    <span class="perf-key">[P]</span>
+  </div>
+
+  <!-- Top-Center School Schedule Clock & Period Bar -->
+  <div id="schedule-bar" class="glass-panel schedule-bar">
+    <span id="schedule-clock-text" class="schedule-clock">🔔 10:15 小息時間</span>
+    <div class="schedule-btns">
+      <button class="sched-btn" data-period="MORNING">上學</button>
+      <button class="sched-btn" data-period="CLASS">上課</button>
+      <button class="sched-btn active" data-period="RECESS">小息</button>
+      <button class="sched-btn" data-period="DISMISSAL">放學</button>
+    </div>
+    <button id="btn-schedule-pause" class="sched-icon-btn" title="暫停自動流逝">⏸</button>
+    <button id="btn-schedule-mute" class="sched-icon-btn" title="靜音校園鐘聲">🔊</button>
+  </div>
+
+  <!-- Top-Right Campus Teleport Menu -->
+  <aside id="nav-panel" class="glass-panel">
+    <button id="nav-toggle-btn" class="nav-toggle" aria-expanded="true">
+      <span>校園導覽選單</span>
+      <span class="chevron">▾</span>
+    </button>
+    <div id="nav-body" class="nav-body">
+      <div class="nav-section-title">地下層 G/F (Y = 0m)</div>
+      <div id="nav-gf-list" class="nav-grid"></div>
+      <div class="nav-section-title">一樓 1/F (Y = 4.2m)</div>
+      <div id="nav-1f-list" class="nav-grid"></div>
+    </div>
+  </aside>
+
+  <!-- Bottom Control Dock -->
+  <div id="bottom-dock" class="glass-panel">
+    <div class="dock-group">
+      <button id="btn-cam-follow" class="dock-btn active" title="第三人稱跟隨視角">跟隨視角</button>
+      <button id="btn-cam-overview" class="dock-btn" title="校園鳥瞰全景">鳥瞰全景</button>
+    </div>
+    <div class="dock-divider"></div>
+    <div class="dock-group">
+      <button id="btn-floor-both" class="dock-btn active" data-mode="both">雙層</button>
+      <button id="btn-floor-gf" class="dock-btn" data-mode="gf">地下</button>
+      <button id="btn-floor-1f" class="dock-btn" data-mode="1f">一樓</button>
+    </div>
+    <div class="dock-divider"></div>
+    <button id="btn-toggle-npcs" class="dock-btn active" title="顯示或隱藏校內自由行走人物">校內人物</button>
+    <button id="btn-toggle-joystick" class="dock-btn active" title="顯示或隱藏左下角 360° 虛擬方向桿">🕹️ 方向桿</button>
+    <button id="btn-switch-char" class="dock-btn" title="隨時原地切換男／女主角或服裝">🔄 切換主角</button>
+    <div class="dock-divider hide-mobile"></div>
+    <button id="btn-help" class="dock-btn icon-only hide-mobile" title="操作說明">?</button>
+  </div>
+
+  <!-- Kid-Friendly Character Select Modal -->
+  <div id="char-select-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="char-modal-card">
+      <div class="char-modal-badge">HKBUAS · 王錦輝中小學</div>
+      <h2 class="char-modal-title">🎒 歡迎來到王錦輝校園！請選擇你的主角</h2>
+
+      <div class="char-cards-grid">
+        <button type="button" class="char-card" data-gender="boy">
+          <div class="char-avatar boy-formal" id="preview-boy">
+            <span class="char-emoji">👦</span>
+            <span class="char-swatch swatch-boy"></span>
+          </div>
+          <div class="char-card-name">男同學</div>
+          <div class="char-card-sub" id="sub-boy">正式校服（白恤衫・橙紋領帶）</div>
+        </button>
+
+        <button type="button" class="char-card active" data-gender="girl">
+          <div class="char-avatar girl-formal" id="preview-girl">
+            <span class="char-emoji">👧</span>
+            <span class="char-swatch swatch-girl"></span>
+          </div>
+          <div class="char-card-name">女同學</div>
+          <div class="char-card-sub" id="sub-girl">正式校服（藍綠格仔裙・蝴蝶結）</div>
+        </button>
+      </div>
+
+      <div class="char-options-row">
+        <div class="uniform-toggle" role="group" aria-label="服裝切換">
+          <button type="button" class="uniform-btn active" data-uniform="formal">👔 正式校服</button>
+          <button type="button" class="uniform-btn" data-uniform="pe">👕 紫色運動服</button>
+        </div>
+        <input
+          id="player-name-input"
+          class="char-name-input"
+          type="text"
+          maxlength="12"
+          placeholder="請輸入你的名字（選填）"
+        />
+      </div>
+
+      <button type="button" id="btn-start-campus" class="char-start-btn">🚀 開始遊校園！</button>
+    </div>
+  </div>
+
+  <!-- Controls Hint Toast -->
+  <div id="controls-hint" class="glass-panel hidden">
+    <div class="hint-title">操作指南</div>
+    <ul>
+      <li><b>點擊地面</b>：自動步行前往（點擊一樓會自動沿正門斜大樓梯上樓）</li>
+      <li><b>WASD / 方向鍵</b>：自由移動主角</li>
+      <li><b>滑鼠拖曳 / 單指滑動</b>：旋轉視角，<b>滾輪 / 雙指</b>縮放</li>
+      <li><b>發光圓環</b>：走近即可開啟校園打卡資訊卡</li>
+    </ul>
+    <button id="btn-close-hint" class="hint-close">知道了</button>
+  </div>
+
+  <!-- Hotspot Info Card Modal -->
+  <div id="info-card" class="glass-panel info-card hidden">
+    <button id="info-card-close" class="info-close" aria-label="關閉">×</button>
+    <div class="info-badge" id="info-card-floor">地下 G/F · 打卡點</div>
+    <h2 id="info-card-title">正門校名牌</h2>
+    <p id="info-card-desc"></p>
+    <div id="info-card-facts" class="info-facts"></div>
+  </div>
+
+  <!-- Click-to-Inspect NPC Mini Status Card (Bottom-Right) -->
+  <div id="npc-status-card" class="glass-panel npc-status-card hidden">
+    <button id="npc-card-close" class="info-close" aria-label="關閉">×</button>
+    <div class="npc-card-meta" id="npc-card-meta">地下 G/F · 小三學生</div>
+    <div class="npc-card-title" id="npc-card-title">Grade 3 男生</div>
+    <div class="npc-card-desc" id="npc-card-desc">正在中庭玩追逐遊戲</div>
+  </div>
+
+  <!-- Nearby Hotspot Prompt Pill -->
+  <div id="hotspot-pill" class="hotspot-pill hidden">
+    <span class="pulse-dot"></span>
+    <span id="hotspot-pill-text">走近打卡點</span>
+  </div>
+
+  <!-- 360° Virtual Joystick (Shown by default on desktop & mobile, toggleable via 🕹️ 方向桿) -->
+  <div id="joystick-zone" class="joystick-zone" aria-label="360度虛擬方向桿">
+    <div id="joystick-base" class="joystick-base">
+      <span class="joy-arrow joy-up">▲</span>
+      <span class="joy-arrow joy-down">▼</span>
+      <span class="joy-arrow joy-left">◄</span>
+      <span class="joy-arrow joy-right">►</span>
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

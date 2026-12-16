@@ -1,0 +1,17 @@
+# Environment variables (NEVER commit secrets!)
+.env
+.env.local
+.env.*
+
+# Dependencies & Build output
+node_modules/
+dist/
+
+# Backups & Local reference images
+src_backup_v1/
+references/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

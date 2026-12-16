@@ -1,0 +1,19 @@
+{
+  "name": "wkf-campus-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Photorealistic 3D Virtual Campus Explorer - HKBUAS Wong Kam Fai Secondary and Primary School (G/F & 1/F)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "dotenv": "^18.0.10",
+    "vite": "^6.0.0"
+  }
+}

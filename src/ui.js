@@ -1,0 +1,386 @@
+import * as THREE from 'three';
+import { HOTSPOTS, TELEPORT_POINTS, getZoneName } from './campusConfig.js';
+
+/**
+ * Manages all HUD controls, Teleport Menu, Floor Visibility, Glowing 3D Hotspots,
+ * Info Cards, and Native Mobile Virtual Joystick.
+ */
+export class CampusUI {
+  constructor({ scene, playerController, gfGroup, f1Group, upperGroup, npcManager, virtualJoystick }) {
+    this.scene = scene;
+    this.player = playerController;
+    this.gfGroup = gfGroup;
+    this.f1Group = f1Group;
+    this.upperGroup = upperGroup;
+    this.npcManager = npcManager;
+    this.virtualJoystick = virtualJoystick;
+
+    this.hotspotMeshes = [];
+    this.activeHotspotId = null;
+    this.dismissedHotspotId = null;
+
+    // DOM Elements
+    this.floorBadgeEl = document.getElementById('current-floor-badge');
+    this.zoneLabelEl = document.getElementById('current-zone-label');
+    this.infoCardEl = document.getElementById('info-card');
+    this.infoFloorEl = document.getElementById('info-card-floor');
+    this.infoTitleEl = document.getElementById('info-card-title');
+    this.infoDescEl = document.getElementById('info-card-desc');
+    this.infoFactsEl = document.getElementById('info-card-facts');
+    this.hotspotPillEl = document.getElementById('hotspot-pill');
+    this.hotspotPillTextEl = document.getElementById('hotspot-pill-text');
+
+    this._buildTeleportMenu();
+    this._bindBottomDock();
+    this._bindCharacterSelectModal();
+    this._bindInfoCard();
+    this._create3DHotspots();
+    this._setupVirtualJoystick();
+  }
+
+  _bindCharacterSelectModal() {
+    const modal = document.getElementById('char-select-modal');
+    const switchBtn = document.getElementById('btn-switch-char');
+    const startBtn = document.getElementById('btn-start-campus');
+    const nameInput = document.getElementById('player-name-input');
+    const charCards = Array.from(document.querySelectorAll('.char-card'));
+    const uniformBtns = Array.from(document.querySelectorAll('.uniform-btn'));
+    const previewBoy = document.getElementById('preview-boy');
+    const previewGirl = document.getElementById('preview-girl');
+    const subBoy = document.getElementById('sub-boy');
+    const subGirl = document.getElementById('sub-girl');
+
+    if (!modal) return;
+
+    // Load last saved profile from localStorage
+    let saved = { gender: 'girl', uniform: 'formal', name: '' };
+    try {
+      const raw = localStorage.getItem('wkf_player_profile');
+      if (raw) saved = { ...saved, ...JSON.parse(raw) };
+    } catch {
+      // ignore storage errors
+    }
+
+    let selectedGender = saved.gender === 'boy' ? 'boy' : 'girl';
+    let selectedUniform = saved.uniform === 'pe' ? 'pe' : 'formal';
+    if (nameInput && saved.name) nameInput.value = saved.name;
+
+    const syncModalUI = () => {
+      charCards.forEach((c) => c.classList.toggle('active', c.dataset.gender === selectedGender));
+      uniformBtns.forEach((b) => b.classList.toggle('active', b.dataset.uniform === selectedUniform));
+
+      const isPE = selectedUniform === 'pe';
+      previewBoy?.classList.toggle('pe-mode', isPE);
+      previewGirl?.classList.toggle('pe-mode', isPE);
+      if (subBoy) {
+        subBoy.textContent = isPE ? '紫色運動服（深藍短褲・白波鞋）' : '正式校服（白恤衫・橙紋領帶）';
+      }
+      if (subGirl) {
+        subGirl.textContent = isPE ? '紫色運動服（深藍短褲・白波鞋）' : '正式校服（藍綠格仔裙・蝴蝶結）';
+      }
+    };
+    syncModalUI();
+
+    for (const card of charCards) {
+      card.addEventListener('click', () => {
+        selectedGender = card.dataset.gender;
+        syncModalUI();
+      });
+    }
+    for (const btn of uniformBtns) {
+      btn.addEventListener('click', () => {
+        selectedUniform = btn.dataset.uniform;
+        syncModalUI();
+      });
+    }
+
+    const applyAndClose = async () => {
+      const playerName = (nameInput?.value || '').trim();
+      try {
+        localStorage.setItem(
+          'wkf_player_profile',
+          JSON.stringify({ gender: selectedGender, uniform: selectedUniform, name: playerName })
+        );
+      } catch {
+        // ignore
+      }
+      modal.classList.add('hidden');
+      await this.player.switchPlayerCharacter(selectedGender, selectedUniform);
+      if (this.npcManager) {
+        this.npcManager.setPlayerName(playerName);
+      }
+    };
+
+    startBtn?.addEventListener('click', applyAndClose);
+
+    // Bottom dock "🔄 切換主角" button opens modal for in-place seamless swap
+    switchBtn?.addEventListener('click', () => {
+      syncModalUI();
+      modal.classList.remove('hidden');
+    });
+
+    this.openCharacterSelect = () => {
+      syncModalUI();
+      modal.classList.remove('hidden');
+    };
+  }
+
+  _buildTeleportMenu() {
+    const gfList = document.getElementById('nav-gf-list');
+    const f1List = document.getElementById('nav-1f-list');
+    const toggleBtn = document.getElementById('nav-toggle-btn');
+    const navBody = document.getElementById('nav-body');
+
+    // Auto-collapse menu on narrow mobile screens so viewport stays clean
+    if (window.innerWidth <= 720) {
+      navBody.classList.add('collapsed');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      const collapsed = navBody.classList.toggle('collapsed');
+      toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    });
+
+    for (const pt of TELEPORT_POINTS) {
+      const btn = document.createElement('button');
+      btn.className = 'nav-item-btn';
+      btn.textContent = pt.name;
+      btn.addEventListener('click', () => {
+        // Ensure target floor is visible if user was hiding it
+        if (pt.floor === '1F' && !this.f1Group.visible) {
+          this.setFloorMode('both');
+        }
+        this.player.teleportTo(pt.pos, pt.lookAt);
+        if (window.innerWidth <= 720) {
+          navBody.classList.add('collapsed');
+          toggleBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+      if (pt.floor === 'GF') gfList.appendChild(btn);
+      else f1List.appendChild(btn);
+    }
+  }
+
+  _bindBottomDock() {
+    const btnFollow = document.getElementById('btn-cam-follow');
+    const btnOverview = document.getElementById('btn-cam-overview');
+
+    btnFollow.addEventListener('click', () => {
+      this.player.setCameraMode('follow');
+      btnFollow.classList.add('active');
+      btnOverview.classList.remove('active');
+    });
+
+    btnOverview.addEventListener('click', () => {
+      this.player.setCameraMode('overview');
+      btnOverview.classList.add('active');
+      btnFollow.classList.remove('active');
+    });
+
+    const floorBtns = [
+      document.getElementById('btn-floor-both'),
+      document.getElementById('btn-floor-gf'),
+      document.getElementById('btn-floor-1f'),
+    ];
+    for (const btn of floorBtns) {
+      btn.addEventListener('click', () => {
+        this.setFloorMode(btn.dataset.mode);
+      });
+    }
+
+    // Toggle Roaming Campus NPCs button
+    const btnNpcs = document.getElementById('btn-toggle-npcs');
+    if (btnNpcs && this.npcManager) {
+      let showNpcs = true;
+      btnNpcs.addEventListener('click', () => {
+        showNpcs = !showNpcs;
+        this.npcManager.setVisible(showNpcs);
+        btnNpcs.classList.toggle('active', showNpcs);
+      });
+    }
+
+    // Toggle 360° Virtual Joystick button ("🕹️ 方向桿")
+    const btnJoy = document.getElementById('btn-toggle-joystick');
+    if (btnJoy && this.virtualJoystick) {
+      let showJoy = true;
+      btnJoy.addEventListener('click', () => {
+        showJoy = !showJoy;
+        this.virtualJoystick.setVisible(showJoy);
+        btnJoy.classList.toggle('active', showJoy);
+      });
+    }
+
+    // Controls help toggle
+    const hintEl = document.getElementById('controls-hint');
+    const helpBtn = document.getElementById('btn-help');
+    const closeHintBtn = document.getElementById('btn-close-hint');
+    helpBtn.addEventListener('click', () => hintEl.classList.toggle('hidden'));
+    closeHintBtn.addEventListener('click', () => hintEl.classList.add('hidden'));
+  }
+
+  setFloorMode(mode) {
+    const floorBtns = document.querySelectorAll('#bottom-dock [data-mode]');
+    floorBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+
+    if (mode === 'both') {
+      this.gfGroup.visible = true;
+      this.f1Group.visible = true;
+      this.upperGroup.visible = true;
+    } else if (mode === 'gf') {
+      this.gfGroup.visible = true;
+      this.f1Group.visible = false;
+      this.upperGroup.visible = false;
+    } else if (mode === '1f') {
+      this.gfGroup.visible = true;
+      this.f1Group.visible = true;
+      this.upperGroup.visible = false;
+    }
+
+    if (this.npcManager) {
+      this.npcManager.setFloorMode(mode);
+    }
+  }
+
+  _bindInfoCard() {
+    document.getElementById('info-card-close').addEventListener('click', () => {
+      this.infoCardEl.classList.add('hidden');
+      this.dismissedHotspotId = this.activeHotspotId;
+    });
+
+    this.hotspotPillEl.addEventListener('click', () => {
+      if (this.activeHotspotId) {
+        const hs = HOTSPOTS.find((h) => h.id === this.activeHotspotId);
+        if (hs) {
+          this.dismissedHotspotId = null;
+          this._showInfoCard(hs);
+        }
+      }
+    });
+  }
+
+  _showInfoCard(hs) {
+    this.infoFloorEl.textContent = hs.floorLabel;
+    this.infoTitleEl.textContent = hs.title;
+    this.infoDescEl.textContent = hs.desc;
+    this.infoFactsEl.innerHTML = '';
+    for (const f of hs.facts) {
+      const chip = document.createElement('span');
+      chip.className = 'info-fact-chip';
+      chip.textContent = f;
+      this.infoFactsEl.appendChild(chip);
+    }
+    this.infoCardEl.classList.remove('hidden');
+  }
+
+  /**
+   * Create glowing animated 3D check-in rings on G/F & 1/F
+   */
+  _create3DHotspots() {
+    for (const hs of HOTSPOTS) {
+      const g = new THREE.Group();
+      g.position.set(hs.pos[0], hs.pos[1], hs.pos[2]);
+
+      const outerRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.95, 1.25, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0xffd43b,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.88,
+        })
+      );
+      outerRing.rotation.x = -Math.PI / 2;
+      g.add(outerRing);
+
+      const innerDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.85, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0x3b82f6,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.25,
+        })
+      );
+      innerDisc.rotation.x = -Math.PI / 2;
+      innerDisc.position.y = 0.01;
+      g.add(innerDisc);
+
+      // Floating glowing beacon crystal above ring
+      const beacon = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd43b,
+          emissive: 0xffb703,
+          emissiveIntensity: 0.8,
+          roughness: 0.2,
+          metalness: 0.4,
+        })
+      );
+      beacon.position.y = 1.15;
+      g.add(beacon);
+
+      const parentGroup = hs.floor === '1F' ? this.f1Group : this.gfGroup;
+      parentGroup.add(g);
+      this.hotspotMeshes.push({ hs, group: g, outerRing, beacon });
+    }
+  }
+
+  _setupVirtualJoystick() {
+    // Handled by dedicated src/joystick.js (VirtualJoystick) for desktop + multi-touch support
+  }
+
+  /**
+   * Per-frame UI update: animate 3D hotspots, detect proximity, update Floor & Zone HUD
+   */
+  update(elapsed) {
+    const p = this.player.playerGroup.position;
+
+    // 1. Update Floor Pill & Zone Label
+    if (p.y > 0.3 && p.y < 3.9) {
+      this.floorBadgeEl.textContent = '斜大樓梯';
+      this.floorBadgeEl.className = 'floor-pill stairs';
+    } else if (p.y >= 3.9) {
+      this.floorBadgeEl.textContent = '一樓 1/F';
+      this.floorBadgeEl.className = 'floor-pill f1';
+    } else {
+      this.floorBadgeEl.textContent = '地下 G/F';
+      this.floorBadgeEl.className = 'floor-pill';
+    }
+    this.zoneLabelEl.textContent = getZoneName(p.x, p.y, p.z);
+
+    // 2. Animate Hotspots & Check Proximity
+    let nearest = null;
+    for (const item of this.hotspotMeshes) {
+      const pulse = 1 + Math.sin(elapsed * 3.5) * 0.1;
+      item.outerRing.scale.set(pulse, pulse, 1);
+      item.beacon.rotation.y = elapsed * 1.8;
+      item.beacon.position.y = 1.15 + Math.sin(elapsed * 3.0) * 0.12;
+
+      const dx = p.x - item.hs.pos[0];
+      const dy = p.y - item.hs.pos[1];
+      const dz = p.z - item.hs.pos[2];
+      const horizDist = Math.hypot(dx, dz);
+      if (horizDist <= item.hs.radius && Math.abs(dy) <= 1.8) {
+        nearest = item.hs;
+      }
+    }
+
+    if (nearest) {
+      if (this.activeHotspotId !== nearest.id) {
+        this.activeHotspotId = nearest.id;
+        this.dismissedHotspotId = null;
+        this._showInfoCard(nearest);
+      }
+      this.hotspotPillTextEl.textContent = `打卡點：${nearest.title}`;
+      this.hotspotPillEl.classList.remove('hidden');
+    } else {
+      if (this.activeHotspotId !== null) {
+        this.activeHotspotId = null;
+        this.dismissedHotspotId = null;
+        this.infoCardEl.classList.add('hidden');
+        this.hotspotPillEl.classList.add('hidden');
+      }
+    }
+  }
+}
