@@ -110,12 +110,16 @@ export async function createCampusScene(container, modelLoader) {
     pmremGenerator.dispose();
   }
 
-  // Balanced Natural Daylight Rig (low ambient so shadow crevices stay rich & dimensional)
-  const hemiLight = new THREE.HemisphereLight(0xbdd4eb, 0x4d5156, 0.44);
+  // Balanced Natural Daylight Rig (compensates for skipped PMREM IBL on mobile/iPad so brightness matches Desktop!)
+  const hemiLight = new THREE.HemisphereLight(
+    isMobile ? 0xd9ecff : 0xbdd4eb,
+    isMobile ? 0x8e9296 : 0x4d5156,
+    isMobile ? 1.08 : 0.44
+  );
   hemiLight.position.set(0, 60, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff1dc, 2.45);
+  const sunLight = new THREE.DirectionalLight(0xfff1dc, isMobile ? 2.65 : 2.45);
   sunLight.position.copy(sun).multiplyScalar(125);
   sunLight.castShadow = !isMobile;
   const shadowRes = isMobile ? 512 : 4096;
@@ -131,8 +135,8 @@ export async function createCampusScene(container, modelLoader) {
   sunLight.shadow.normalBias = 0.022;
   scene.add(sunLight);
 
-  // Gentle cool sky bounce from opposite side (keeps shadow sides legible without flattening contrast)
-  const fillLight = new THREE.DirectionalLight(0x9cbbe0, 0.22);
+  // Gentle cool sky bounce from opposite side (boosted on mobile/iPad to brighten shadow faces)
+  const fillLight = new THREE.DirectionalLight(0xc4ddfa, isMobile ? 0.65 : 0.22);
   fillLight.position.set(-75, 32, -65);
   scene.add(fillLight);
 

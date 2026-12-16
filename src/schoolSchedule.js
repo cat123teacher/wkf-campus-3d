@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from './scene.js';
 
 /**
  * Living Campus Schedule Clock, Hong Kong Daylight Moods & Web Audio 4-Note School Bell
@@ -143,10 +144,11 @@ export class SchoolScheduleManager {
       btn.classList.toggle('active', btn.dataset.period === p.id);
     }
 
-    // Compute target sun lighting for smooth transition
+    // Compute target sun lighting for smooth transition (brighter exposure on mobile/iPad without PMREM IBL)
+    const mobileBoost = isMobileDevice() ? 0.14 : 0;
     this._targetSunColor.setHex(p.sunColor);
-    this._targetIntensity = p.sunIntensity;
-    this._targetExposure = p.exposure;
+    this._targetIntensity = p.sunIntensity + (isMobileDevice() ? 0.25 : 0);
+    this._targetExposure = p.exposure + mobileBoost;
     const phi = THREE.MathUtils.degToRad(90 - p.sunElevationDeg);
     const theta = THREE.MathUtils.degToRad(p.sunAzimuthDeg);
     this._targetSunPos.setFromSphericalCoords(125, phi, theta);
