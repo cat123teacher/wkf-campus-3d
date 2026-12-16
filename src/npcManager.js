@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CAMPUS_DIMS, GRAND_STAIR, STAIR_BASIS, worldToStairLocal } from './campusConfig.js';
 import { isMobileDevice } from './scene.js';
@@ -410,8 +411,10 @@ export class CampusNPCManager {
 
     this.gltfLoader = new GLTFLoader();
     const draco = new DRACOLoader();
-    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+    // Local Draco decoder in /public/draco/ + MeshoptDecoder (100% compatible with GitHub Pages subpath!)
+    draco.setDecoderPath(`${BASE}draco/`);
     this.gltfLoader.setDRACOLoader(draco);
+    this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
     this._templates = new Map();
     this._procedural = createProceduralUniformLibrary();
@@ -436,22 +439,23 @@ export class CampusNPCManager {
   }
 
   async _loadRoleTemplate(roleKey) {
-    if (this.isMobile) {
-      // Mobile Safari memory guard: use lightweight formal-uniform procedural models (saves ~160MB VRAM!)
-      this._templates.set(roleKey, null);
-      return null;
-    }
+    // Load each role GLB ONCE and share textures/materials across all SkeletonUtils.clone() instances
+    // (Now safe on mobile & iPad thanks to 512x512 JPEG textures!)
     if (this._templates.has(roleKey)) return this._templates.get(roleKey);
     const cfg = NPC_GLB_CONFIG[roleKey];
     try {
       const head = await fetch(cfg.url, { method: 'HEAD' });
       const ct = head.headers.get('content-type') || '';
       if (!head.ok || ct.includes('text/html')) {
+        console.warn('[GLB Missing -> Fallback]', roleKey, cfg.url);
         this._templates.set(roleKey, null);
         return null;
       }
       const gltf = await new Promise((resolve, reject) => {
-        this.gltfLoader.load(cfg.url, resolve, undefined, reject);
+        this.gltfLoader.load(cfg.url, resolve, undefined, (err) => {
+          console.error('[GLB Load Failed]', roleKey, cfg.url, err);
+          reject(err);
+        });
       });
       const raw = gltf.scene;
       raw.traverse((c) => {
@@ -480,9 +484,11 @@ export class CampusNPCManager {
       );
       wrapper.add(raw);
       const entry = { scene: wrapper, animations: gltf.animations || [] };
+      console.log(`[GLB Loaded] ${roleKey} (${cfg.url}) | anims: ${entry.animations.length}`);
       this._templates.set(roleKey, entry);
       return entry;
-    } catch {
+    } catch (err) {
+      console.error('[GLB Load Exception]', roleKey, cfg.url, err);
       this._templates.set(roleKey, null);
       return null;
     }
@@ -596,8 +602,8 @@ export class CampusNPCManager {
       scale: 1.0,
     });
 
-    // 4 Teachers (3 on mobile to save GPU skeletal memory)
-    const teacherCount = this.isMobile ? 3 : 4;
+    // 4 Teachers on desktop, 2 Teachers on mobile (1 Principal + 2 Teachers + 12 Students = 15 real GLB NPCs!)
+    const teacherCount = this.isMobile ? 2 : 4;
     for (let i = 0; i < teacherCount; i++) {
       this.teachers.push(
         this._spawnCharacter({
@@ -609,8 +615,8 @@ export class CampusNPCManager {
       );
     }
 
-    // Active Students: 58 on desktop for full bustling recess, 18 on mobile (22 total NPCs -> smooth 60fps & zero OOM!)
-    const studentPoolSize = this.isMobile ? 18 : 58;
+    // Active Students: 58 on desktop, 12 on mobile (15 total rigged GLB NPCs -> smooth 60fps & real characters!)
+    const studentPoolSize = this.isMobile ? 12 : 58;
     for (let i = 0; i < studentPoolSize; i++) {
       const isGirl = i % 2 === 1;
       const grade = (i % 6) + 1;
@@ -681,8 +687,10 @@ export class CampusNPCManager {
         ['gf_sw_entry', 'gf_sw_mid', 'gf_lobby', 'gf_stair_bot', 'f1_stair_top', 'f1_lobby', 'f1_spine_s', 'f1_grade1'],
         ['gf_dropoff', 'gf_lobby', 'gf_stair_bot', 'f1_stair_top', 'f1_lobby', 'f1_principal_front', 'f1_spine_s'],
       ];
-      for (let i = 0; i < 18; i++) {
+      const morningCount = Math.min(18, this.students.length);
+      for (let i = 0; i < morningCount; i++) {
         const s = this.students[i];
+        if (!s) continue;
         const r = morningRoutes[i % morningRoutes.length];
         const startIdx = i % Math.min(4, r.length);
         const n = WAYPOINTS[r[startIdx]];
@@ -768,13 +776,15 @@ export class CampusNPCManager {
       this.teachers[1].targetNodeId = 'gf_track_s';
       this.teachers[1].activityDesc = '小息當值老師：於東南足球場邊看顧同學';
 
-      place(this.teachers[2], 22.0, 4.2, -8.5);
-      this.teachers[2].state = 'STATE_PATROL';
-      this.teachers[2].route = ['f1_grade1', 'f1_grade3', 'f1_grade5'];
-      this.teachers[2].routeIdx = 1;
-      this.teachers[2].currentNodeId = 'f1_grade1';
-      this.teachers[2].targetNodeId = 'f1_grade3';
-      this.teachers[2].activityDesc = '小息當值老師：於一樓課室走廊巡視';
+      if (this.teachers[2]) {
+        place(this.teachers[2], 22.0, 4.2, -8.5);
+        this.teachers[2].state = 'STATE_PATROL';
+        this.teachers[2].route = ['f1_grade1', 'f1_grade3', 'f1_grade5'];
+        this.teachers[2].routeIdx = 1;
+        this.teachers[2].currentNodeId = 'f1_grade1';
+        this.teachers[2].targetNodeId = 'f1_grade3';
+        this.teachers[2].activityDesc = '小息當值老師：於一樓課室走廊巡視';
+      }
 
       if (this.teachers[3]) {
         place(this.teachers[3], 20.5, 4.2, -29.5);
@@ -786,11 +796,11 @@ export class CampusNPCManager {
         this.teachers[3].activityDesc = '於一樓圖書館門口協助同學借書';
       }
 
-      // Mobile Low-Memory Balanced Recess Roster (18 Students + 3 Teachers + 1 Principal = 22 NPCs)
+      // Mobile Low-Memory Balanced Recess Roster (12 Real GLB Students + 2 Teachers + 1 Principal = 15 NPCs)
       if (this.isMobile) {
         this.soccerBall.position.set(35.0, 0.28, 17.0);
         this.ballVel.set(5.0, 0, -4.2);
-        // 4 Football players on SE Pitch
+        // 4 Football players on SE Pitch (students 0..3)
         [[31.5, 11.0], [38.5, 12.0], [33.5, 22.0], [37.5, 21.0]].forEach(([fx, fz], idx) => {
           const s = this.students[idx];
           if (!place(s, fx, 0.06, fz)) return;
@@ -799,67 +809,59 @@ export class CampusNPCManager {
           s.anchorPos.set(fx, 0.06, fz);
           s.activityDesc = '正在東南草地足球場進行小息足球賽';
         });
-        // 4 Tag / Run-Chase players in NE Atrium Plaza
+        // 3 Tag / Run-Chase players in NE Atrium Plaza (students 4..6)
         const atriumBounds = { minX: 16.8, maxX: 42.5, minZ: -29.0, maxZ: -19.2 };
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 3; k++) {
           const s = this.students[4 + k];
-          if (!place(s, 19.0 + k * 5.5, 0, -23.0 - (k % 2) * 3.0)) continue;
+          if (!place(s, 20.0 + k * 6.5, 0, -23.0 - (k % 2) * 3.0)) continue;
           s.state = 'STATE_RUN_CHASE';
           s.speed = 2.65;
           s.chaseBounds = atriumBounds;
-          s.chaseTarget = k % 2 === 0 ? null : this.students[4 + k - 1];
+          s.chaseTarget = k === 0 ? null : this.students[4 + k - 1];
           s.anchorPos.set(22 + k * 5, 0, -24.0);
           s.activityDesc = '正在東北中庭廣場玩「捉伊因」追逐遊戲';
         }
-        // 4 Students streaming on G/F Plaza, Grand Stairs & Corridor
+        // 2 Students streaming on G/F Plaza, Grand Stairs & Corridor (students 7..8)
         const mobGfRoutes = [
           ['f1_lobby', 'f1_stair_top', 'gf_stair_bot', 'gf_lobby', 'gf_spine_s', 'gf_spine_mid'],
           ['gf_gate', 'gf_stair_bot', 'gf_lobby', 'gf_spine_s', 'gf_track_w'],
         ];
-        for (let m = 0; m < 4; m++) {
-          const s = this.students[8 + m];
-          const r = mobGfRoutes[m % mobGfRoutes.length];
-          const si = m % r.length;
-          const n = WAYPOINTS[r[si]];
+        for (let m = 0; m < 2; m++) {
+          const s = this.students[7 + m];
+          const r = mobGfRoutes[m];
+          const n = WAYPOINTS[r[0]];
           if (!place(s, n.x, n.y, n.z)) continue;
           s.state = 'STATE_PATROL';
           s.speed = 1.55;
           s.route = r;
-          s.routeIdx = (si + 1) % r.length;
-          s.currentNodeId = r[si];
-          s.targetNodeId = r[s.routeIdx];
+          s.routeIdx = 1;
+          s.currentNodeId = r[0];
+          s.targetNodeId = r[1];
           s.pauseTimer = 0.2;
           s.activityDesc = '小息結伴沿斜大樓梯與有蓋走廊走動';
         }
-        // 4 Students on 1/F Grade 1-6 Corridor & Viewing Terrace
-        for (let e = 0; e < 2; e++) {
-          const s = this.students[12 + e];
-          if (!place(s, 14.0, 4.2, 6.0 + e * 6.0, Math.PI / 2)) continue;
-          s.state = 'STATE_CHAT';
-          s.lookTarget.set(35.0, 1.0, 17.0);
-          s.activityDesc = '正在一樓觀景走廊觀看足球賽並歡呼';
+        // 2 Students on 1/F Grade 1-6 Corridor & Viewing Terrace (students 9..10)
+        if (place(this.students[9], 14.0, 4.2, 8.0, Math.PI / 2)) {
+          this.students[9].state = 'STATE_CHAT';
+          this.students[9].lookTarget.set(35.0, 1.0, 17.0);
+          this.students[9].activityDesc = '正在一樓觀景走廊觀看足球賽並歡呼';
         }
-        for (let e = 0; e < 2; e++) {
-          const s = this.students[14 + e];
+        if (place(this.students[10], 11.0, 4.2, -8.5)) {
           const r = ['f1_grade1', 'f1_grade3', 'f1_grade5', 'f1_spine_mid'];
-          const n = WAYPOINTS[r[e]];
-          if (!place(s, n.x, n.y, n.z)) continue;
-          s.state = 'STATE_PATROL';
-          s.speed = 1.5;
-          s.route = r;
-          s.routeIdx = (e + 1) % r.length;
-          s.currentNodeId = r[e];
-          s.targetNodeId = r[s.routeIdx];
-          s.activityDesc = '小息剛走出 Grade 1–6 課室';
+          this.students[10].state = 'STATE_PATROL';
+          this.students[10].speed = 1.5;
+          this.students[10].route = r;
+          this.students[10].routeIdx = 1;
+          this.students[10].currentNodeId = r[0];
+          this.students[10].targetNodeId = r[1];
+          this.students[10].activityDesc = '小息剛走出 Grade 1–6 課室';
         }
-        // 2 Quiet Readers in 1/F Library
-        [[18.5, 4.2, -35.5, 0], [22.5, 4.2, -36.5, Math.PI]].forEach(([rx, ry, rz, ryaw], idx) => {
-          const s = this.students[16 + idx];
-          if (!place(s, rx, ry, rz, ryaw)) return;
-          s.state = 'STATE_READ';
-          s.bookProp.visible = true;
-          s.activityDesc = '正在一樓小學圖書館專心閱讀故事書';
-        });
+        // 1 Quiet Reader in 1/F Library (student 11)
+        if (place(this.students[11], 20.5, 4.2, -35.8, 0)) {
+          this.students[11].state = 'STATE_READ';
+          this.students[11].bookProp.visible = true;
+          this.students[11].activityDesc = '正在一樓小學圖書館專心閱讀故事書';
+        }
       } else {
         // =======================================================================
         // DESKTOP HOTSPOT 1: 東南草地足球場與跑道 (14 students: 10 football + 4 track runners!)
@@ -1101,8 +1103,10 @@ export class CampusNPCManager {
         ['f1_grade1', 'f1_spine_mid', 'f1_spine_s', 'f1_lobby', 'f1_stair_top', 'gf_stair_bot', 'gf_gate'],
         ['f1_lobby', 'f1_stair_top', 'gf_stair_bot', 'gf_lobby', 'gf_sw_mid', 'gf_sw_entry'],
       ];
-      for (let i = 6; i < 18; i++) {
+      const dismissEnd = Math.min(18, this.students.length);
+      for (let i = 6; i < dismissEnd; i++) {
         const s = this.students[i];
+        if (!s) continue;
         const r = dismissRoutes[i % dismissRoutes.length];
         const startIdx = i % Math.min(4, r.length);
         const n = WAYPOINTS[r[startIdx]];

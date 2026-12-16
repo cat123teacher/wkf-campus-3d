@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { isMobileDevice } from './scene.js';
 
 /**
  * External .GLB Model Registry & Scale Configuration
@@ -168,9 +168,10 @@ export class CampusModelLoader {
   constructor() {
     this.gltfLoader = new GLTFLoader();
     this.dracoLoader = new DRACOLoader();
-    // Standard Google-hosted Draco decoder path (only used if a compressed .glb is loaded)
-    this.dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+    // Local Draco decoder copied into /public/draco/ (100% compatible with GitHub Pages subpath!)
+    this.dracoLoader.setDecoderPath(`${BASE}draco/`);
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
+    this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
     this.rgbeLoader = new RGBELoader();
     this._cache = new Map();
   }
@@ -214,20 +215,7 @@ export class CampusModelLoader {
       return { object: fallbackFactory(), isExternal: false, animations: [] };
     }
 
-    // On mobile / iPad: STILL load the real rigged protagonist .glb so the player looks photorealistic,
-    // while keeping heavy background campus props procedural to stay safely under Safari's VRAM limit!
-    const mobileAllowedKeys = new Set([
-      'student_player_boy_walk',
-      'student_player_girl_walk',
-      'student_player_walk',
-      'npc_boy_walk',
-      'npc_girl_walk',
-    ]);
-    if (isMobileDevice() && !mobileAllowedKeys.has(key)) {
-      return { object: fallbackFactory(), isExternal: false, animations: [] };
-    }
-
-    // Check cache first
+    // Check cache first (loads each GLB only once & shares GPU textures/materials)
     if (this._cache.has(key)) {
       const cached = this._cache.get(key);
       if (cached === null) {
@@ -245,18 +233,22 @@ export class CampusModelLoader {
       const res = await fetch(cfg.url, { method: 'HEAD' });
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || contentType.includes('text/html')) {
+        console.warn('[GLB Missing -> Fallback]', key, cfg.url);
         this._cache.set(key, null);
         return { object: fallbackFactory(), isExternal: false, animations: [] };
       }
 
       const gltf = await new Promise((resolve, reject) => {
-        this.gltfLoader.load(cfg.url, resolve, undefined, reject);
+        this.gltfLoader.load(cfg.url, resolve, undefined, (err) => {
+          console.error('[GLB Load Failed]', key, cfg.url, err);
+          reject(err);
+        });
       });
 
       const rawRoot = gltf.scene;
       rawRoot.traverse((child) => {
         if (child.isMesh) {
-          child.castShadow = true;
+          child.castShadow = false;
           child.receiveShadow = true;
           child.frustumCulled = false; // Prevents skinned meshes from disappearing when bones animate
         }
@@ -287,13 +279,15 @@ export class CampusModelLoader {
       );
       wrapper.add(rawRoot);
 
+      console.log(`[GLB Loaded] ${key} (${cfg.url}) | anims: ${(gltf.animations || []).length}`);
       this._cache.set(key, { scene: wrapper, animations: gltf.animations || [] });
       return {
         object: SkeletonUtils.clone(wrapper),
         isExternal: true,
         animations: gltf.animations || [],
       };
-    } catch {
+    } catch (err) {
+      console.error('[GLB Load Exception]', key, cfg.url, err);
       this._cache.set(key, null);
       return { object: fallbackFactory(), isExternal: false, animations: [] };
     }
@@ -304,8 +298,6 @@ export class CampusModelLoader {
    * without instantiating its mesh. Returns [] quietly if the file is missing.
    */
   async tryLoadClips(key) {
-    // On mobile/iPad, skip loading duplicate 8MB _run.glb (walk clip timeScale scales up cleanly for jog!)
-    if (isMobileDevice()) return [];
     const cfg = MODEL_CONFIG[key];
     if (!cfg) return [];
     try {
@@ -313,10 +305,15 @@ export class CampusModelLoader {
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || contentType.includes('text/html')) return [];
       const gltf = await new Promise((resolve, reject) => {
-        this.gltfLoader.load(cfg.url, resolve, undefined, reject);
+        this.gltfLoader.load(cfg.url, resolve, undefined, (err) => {
+          console.error('[GLB Clip Load Failed]', key, cfg.url, err);
+          reject(err);
+        });
       });
+      console.log(`[GLB Loaded] ${key} (clips: ${(gltf.animations || []).length})`);
       return gltf.animations || [];
-    } catch {
+    } catch (err) {
+      console.error('[GLB Clip Exception]', key, cfg.url, err);
       return [];
     }
   }
