@@ -2,9 +2,18 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 
 export function isMobileDevice() {
+  const ua = navigator.userAgent || '';
+  // iPadOS 13+ spoofs MacIntel in UA & has width > 900px in landscape! Detect via maxTouchPoints > 1
+  const isIPadOS =
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+    /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  const isCoarsePointer =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   return (
     window.innerWidth <= 900 ||
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+    isIPadOS ||
+    isCoarsePointer ||
+    /Android|iPhone|iPad|iPod/i.test(ua)
   );
 }
 
@@ -33,7 +42,15 @@ export async function createCampusScene(container, modelLoader) {
   renderer.setPixelRatio(
     isMobile ? Math.min(window.devicePixelRatio, 1.0) : Math.min(window.devicePixelRatio, 2)
   );
-  renderer.debug.checkShaderErrors = !isMobile; // Prevents iOS Safari null getShaderInfoLog crash
+  renderer.debug.checkShaderErrors = !isMobile; // Prevents iOS/iPadOS Safari null shader log crash
+  // Extra safety guard: ensure getShaderInfoLog / getProgramInfoLog never return null to Three.js .trim()
+  const gl = renderer.getContext();
+  if (gl) {
+    const origShaderLog = gl.getShaderInfoLog.bind(gl);
+    const origProgramLog = gl.getProgramInfoLog.bind(gl);
+    gl.getShaderInfoLog = (s) => origShaderLog(s) || '';
+    gl.getProgramInfoLog = (p) => origProgramLog(p) || '';
+  }
   renderer.shadowMap.enabled = !isMobile; // Disable dynamic shadow map on mobile to free VRAM
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
