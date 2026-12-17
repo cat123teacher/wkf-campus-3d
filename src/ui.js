@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HOTSPOTS, TELEPORT_POINTS, getZoneName } from './campusConfig.js';
-import { GRADE_HEIGHT_SPECS, clampGrade } from './heightScale.js';
+import { GRADE_HEIGHT_SPECS, PLAYER_BUILD_SPECS, clampGrade, normalizeBuildId } from './heightScale.js';
 
 /**
  * Manages all HUD controls, Teleport Menu, Floor Visibility, Glowing 3D Hotspots,
@@ -343,6 +343,7 @@ export class CampusUI {
     const charCards = Array.from(document.querySelectorAll('.char-card'));
     const uniformBtns = Array.from(document.querySelectorAll('.uniform-btn'));
     const gradeBtns = Array.from(document.querySelectorAll('.grade-btn'));
+    const buildBtns = Array.from(document.querySelectorAll('.build-btn'));
     const gradeHintEl = document.getElementById('grade-height-hint');
     const previewBoy = document.getElementById('preview-boy');
     const previewGirl = document.getElementById('preview-girl');
@@ -352,7 +353,7 @@ export class CampusUI {
     if (!modal) return;
 
     // Load last saved profile from localStorage
-    let saved = { gender: 'girl', uniform: 'formal', grade: 3, name: '' };
+    let saved = { gender: 'girl', uniform: 'formal', grade: 3, build: 'standard', name: '' };
     try {
       const raw = localStorage.getItem('wkf_player_profile');
       if (raw) saved = { ...saved, ...JSON.parse(raw) };
@@ -363,15 +364,18 @@ export class CampusUI {
     let selectedGender = saved.gender === 'boy' ? 'boy' : 'girl';
     let selectedUniform = saved.uniform === 'pe' ? 'pe' : 'formal';
     let selectedGrade = clampGrade(saved.grade ?? 3);
+    let selectedBuild = normalizeBuildId(saved.build ?? 'standard');
     if (nameInput && saved.name) nameInput.value = saved.name;
 
     const syncModalUI = () => {
       charCards.forEach((c) => c.classList.toggle('active', c.dataset.gender === selectedGender));
       uniformBtns.forEach((b) => b.classList.toggle('active', b.dataset.uniform === selectedUniform));
       gradeBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.grade) === selectedGrade));
+      buildBtns.forEach((b) => b.classList.toggle('active', b.dataset.build === selectedBuild));
       if (gradeHintEl) {
         const spec = GRADE_HEIGHT_SPECS[selectedGrade];
-        gradeHintEl.textContent = `${spec.zh} · 真實身高 ${spec.base.toFixed(2)}m`;
+        const bSpec = PLAYER_BUILD_SPECS[selectedBuild];
+        gradeHintEl.textContent = `${spec.zh} · ${spec.base.toFixed(2)}m · ${bSpec.label}`;
       }
 
       const isPE = selectedUniform === 'pe';
@@ -404,6 +408,12 @@ export class CampusUI {
         syncModalUI();
       });
     }
+    for (const btn of buildBtns) {
+      btn.addEventListener('click', () => {
+        selectedBuild = normalizeBuildId(btn.dataset.build);
+        syncModalUI();
+      });
+    }
 
     const applyAndClose = async () => {
       this.voice?.unlock();
@@ -415,6 +425,7 @@ export class CampusUI {
             gender: selectedGender,
             uniform: selectedUniform,
             grade: selectedGrade,
+            build: selectedBuild,
             name: playerName,
           })
         );
@@ -422,13 +433,19 @@ export class CampusUI {
         // ignore
       }
       modal.classList.add('hidden');
-      await this.player.switchPlayerCharacter(selectedGender, selectedUniform, selectedGrade);
+      await this.player.switchPlayerCharacter(selectedGender, selectedUniform, selectedGrade, selectedBuild);
       if (this.npcManager) {
         this.npcManager.setPlayerName(playerName);
       }
       window.dispatchEvent(
         new CustomEvent('wkf:profile-updated', {
-          detail: { gender: selectedGender, uniform: selectedUniform, grade: selectedGrade, name: playerName },
+          detail: {
+            gender: selectedGender,
+            uniform: selectedUniform,
+            grade: selectedGrade,
+            build: selectedBuild,
+            name: playerName,
+          },
         })
       );
     };

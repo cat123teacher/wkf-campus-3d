@@ -6,6 +6,7 @@
 # Dependencies & Build output
 node_modules/
 dist/
+.firebase/
 
 # Backups & Local reference images
 src_backup_v1/

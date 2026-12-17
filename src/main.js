@@ -169,15 +169,20 @@ async function bootstrap() {
     walkableMeshes,
   });
 
-  // Load previously saved character preference from localStorage (defaults to girl formal G3)
-  let savedProfile = { gender: 'girl', uniform: 'formal', grade: 3, name: '' };
+  // Load previously saved character preference from localStorage (defaults to girl formal G3 standard)
+  let savedProfile = { gender: 'girl', uniform: 'formal', grade: 3, build: 'standard', name: '' };
   try {
     const raw = localStorage.getItem('wkf_player_profile');
     if (raw) savedProfile = { ...savedProfile, ...JSON.parse(raw) };
   } catch {
     // ignore
   }
-  await playerController.initModel(savedProfile.gender, savedProfile.uniform, savedProfile.grade ?? 3);
+  await playerController.initModel(
+    savedProfile.gender,
+    savedProfile.uniform,
+    savedProfile.grade ?? 3,
+    savedProfile.build ?? 'standard'
+  );
 
   const npcManager = new CampusNPCManager(scene);
   await npcManager.init();

@@ -3,6 +3,8 @@ import { getContactShadowTexture } from './textures.js';
 import { CampusPathfinder } from './pathfinding.js';
 import {
   clampGrade,
+  normalizeBuildId,
+  getPlayerBuildSpec,
   getGradeTargetHeight,
   getWalkCadenceFactor,
   normalizeCharacterToHeight,
@@ -394,6 +396,9 @@ export class CampusPlayerController {
     this.playerGroup.add(contactShadow);
 
     this.grade = 3;
+    this.buildId = 'standard';
+    this.widthFactor = 1.0;
+    this.depthFactor = 1.0;
     this.actualHeight = getGradeTargetHeight(3, false);
     this.baseModelY = 0;
 
@@ -414,18 +419,27 @@ export class CampusPlayerController {
     this._bindEvents();
   }
 
-  async initModel(gender = 'girl', uniformType = 'formal', grade = 3) {
-    await this.switchPlayerCharacter(gender, uniformType, grade);
+  async initModel(gender = 'girl', uniformType = 'formal', grade = 3, buildId = 'standard') {
+    await this.switchPlayerCharacter(gender, uniformType, grade, buildId);
   }
 
   /**
    * Seamless in-place Dual-Protagonist character swap (preserves exact X, Y, Z, floor, facing & camera!)
-   * Supports Grade 1 - Grade 6 realistic height scaling (1.18m -> 1.51m) with strict shoe-sole grounding.
+   * Supports Grade 1 - Grade 6 realistic height scaling (1.18m -> 1.51m) & Body Build (slim / standard / chubby).
    */
-  async switchPlayerCharacter(gender = 'girl', uniformType = 'formal', grade = this.grade) {
+  async switchPlayerCharacter(
+    gender = 'girl',
+    uniformType = 'formal',
+    grade = this.grade,
+    buildId = this.buildId
+  ) {
     this.gender = gender;
     this.uniformType = uniformType;
     this.grade = clampGrade(grade);
+    this.buildId = normalizeBuildId(buildId);
+    const buildSpec = getPlayerBuildSpec(this.buildId);
+    this.widthFactor = buildSpec.widthFactor;
+    this.depthFactor = buildSpec.depthFactor;
     this.actualHeight = getGradeTargetHeight(this.grade, false);
 
     // Cleanly dispose previous AnimationMixer & remove previous model (zero memory leaks!)
@@ -475,22 +489,26 @@ export class CampusPlayerController {
 
     this.model = res.object;
     this.isExternalModel = res.isExternal;
-    // Exact Box3 normalization to Grade 1–6 target height + guaranteed shoe-sole grounding (box.min.y === 0)
+    // Exact Box3 normalization to Grade 1–6 target height + outer-root body build + guaranteed shoe-sole grounding
     normalizeCharacterToHeight(this.model, this.actualHeight, {
       centerXZ: true,
       subtleProportion: true,
+      widthFactor: this.widthFactor,
+      depthFactor: this.depthFactor,
     });
     this.baseModelScale = this.model.scale.clone();
     this.baseModelY = this.model.position.y;
     this.playerGroup.add(this.model);
 
     if (this.contactShadow) {
-      this.contactShadow.scale.setScalar(THREE.MathUtils.clamp(this.actualHeight / 1.30, 0.84, 1.18));
+      this.contactShadow.scale.setScalar(
+        THREE.MathUtils.clamp((this.actualHeight / 1.30) * this.widthFactor, 0.78, 1.32)
+      );
     }
     if (this.bubbleSprite) {
       this.bubbleSprite.position.y = getOverheadY(this.actualHeight, 0.25);
     }
-    this.onHeightChange?.(this.actualHeight);
+    this.onHeightChange?.(this.actualHeight, this.widthFactor, this.depthFactor);
 
     // Skeletal AnimationMixer setup with smooth crossFadeTo (Idle / Walk / Run)
     this.actions = {};

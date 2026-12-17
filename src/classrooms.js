@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CAMPUS_DIMS, CLASSROOM_SPECS } from './campusConfig.js';
-import { getSeatedGradeScale } from './heightScale.js';
+import { getSeatedGradeScale, getClassroomStudentBuild } from './heightScale.js';
 
 /**
  * High-Performance 6-Classroom System (Grade 1 - Grade 6)
@@ -430,12 +430,14 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
   let gIdx = 0;
 
   const writeStudentPose = (meta, bobY = 0, headPitch = 0, headYaw = 0) => {
-    const { idx, x, z, sc, seatY, isGirl, genderIdx } = meta;
+    const { idx, x, z, sc, wf, df, seatY, isGirl, genderIdx } = meta;
+    const headWf = 1 + (wf - 1) * 0.45;
+    const headDf = 1 + (df - 1) * 0.45;
 
-    // Seated shorts/hips anchored squarely onto chair seat surface (zero floating for G1, zero clipping for G6!)
+    // Seated shorts/hips anchored squarely onto chair seat surface with realistic X/Z build variation (0.88 - 1.12)
     dummy.position.set(x, seatY + 0.015 + 0.055 * sc, z + 0.38);
     dummy.rotation.set(0, Math.PI, 0);
-    dummy.scale.setScalar(sc);
+    dummy.scale.set(sc * wf, sc, sc * df);
     dummy.updateMatrix();
     instShorts.setMatrixAt(idx, dummy.matrix);
 
@@ -443,7 +445,7 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     const shoeY = Y + 0.036 * sc + Math.max(0, (1.0 - sc) * 0.09);
     dummy.position.set(x, shoeY, z + 0.11);
     dummy.rotation.set(0, Math.PI, 0);
-    dummy.scale.setScalar(sc);
+    dummy.scale.set(sc * wf, sc, sc * df);
     dummy.updateMatrix();
     instShoes.setMatrixAt(idx, dummy.matrix);
 
@@ -451,15 +453,15 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     const torsoY = seatY + 0.28 * sc + bobY;
     dummy.position.set(x, torsoY, z + 0.40);
     dummy.rotation.set(headPitch * 0.3, Math.PI, 0);
-    dummy.scale.setScalar(sc);
+    dummy.scale.set(sc * wf, sc, sc * df);
     dummy.updateMatrix();
     instTorso.setMatrixAt(idx, dummy.matrix);
 
-    // Head facing North (-Z) toward interactive electronic whiteboard
+    // Head facing North (-Z) toward interactive electronic whiteboard (gentle build proportion so faces stay natural)
     const headY = seatY + 0.53 * sc + bobY;
     dummy.position.set(x, headY, z + 0.38);
     dummy.rotation.set(headPitch, Math.PI + headYaw, 0);
-    dummy.scale.setScalar(sc);
+    dummy.scale.set(sc * headWf, sc, sc * headDf);
     dummy.updateMatrix();
     instHead.setMatrixAt(idx, dummy.matrix);
 
@@ -467,20 +469,20 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     if (!isGirl) {
       dummy.position.set(x, headY + 0.015 * sc, z + 0.38);
       dummy.rotation.set(headPitch - 0.12, Math.PI + headYaw, 0);
-      dummy.scale.setScalar(sc);
+      dummy.scale.set(sc * headWf, sc, sc * headDf);
       dummy.updateMatrix();
       instBoyHair.setMatrixAt(genderIdx, dummy.matrix);
     } else {
       dummy.position.set(x, headY - 0.02 * sc, z + 0.40);
       dummy.rotation.set(headPitch, Math.PI + headYaw, 0);
-      dummy.scale.setScalar(sc);
+      dummy.scale.set(sc * headWf, sc, sc * headDf);
       dummy.updateMatrix();
       instGirlHair.setMatrixAt(genderIdx, dummy.matrix);
 
       // Ponytail at back of head (+Z since student faces -Z)
-      dummy.position.set(x, headY + 0.01 * sc, z + 0.40 + 0.13 * sc);
+      dummy.position.set(x, headY + 0.01 * sc, z + 0.40 + 0.13 * sc * headDf);
       dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(sc);
+      dummy.scale.set(sc * headWf, sc, sc * headDf);
       dummy.updateMatrix();
       instGirlPony.setMatrixAt(genderIdx, dummy.matrix);
     }
@@ -497,6 +499,7 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     const hScale = 0.88 + (s.grade - 1) * 0.035;
     const seatY = Y + 0.39 * hScale;
     const seatedScale = getSeatedGradeScale(s.grade); // Strict Grade 1 (0.86x) -> Grade 6 (1.10x) progression!
+    const build = getClassroomStudentBuild(i + 1); // Natural slim/standard/chubby variation (0.88 - 1.12)
     const genderIdx = s.isGirl ? gIdx++ : bIdx++;
     const meta = {
       idx: i,
@@ -504,6 +507,8 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
       x: s.x,
       z: s.z,
       sc: seatedScale,
+      wf: build.widthFactor,
+      df: build.depthFactor,
       seatY,
       isGirl: s.isGirl,
       genderIdx,

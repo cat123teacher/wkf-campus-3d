@@ -47,18 +47,34 @@ export class CampusAccessorySystem {
     this.player = playerController;
     this.gameState = gameState;
 
-    // Container inside playerGroup (survives switchPlayerCharacter & auto-scales with Grade 1-6 height!)
+    // Container inside playerGroup (survives switchPlayerCharacter & auto-scales with Grade 1-6 height & build!)
     this.attachGroup = new THREE.Group();
     this.player.playerGroup.add(this.attachGroup);
-    const syncAttachHeight = (h) => {
-      const ratio = (Number(h) || this.player.actualHeight || 1.28) / 1.28;
-      this.attachGroup.scale.setScalar(ratio);
-    };
-    syncAttachHeight(this.player.actualHeight);
-    this.player.onHeightChange = syncAttachHeight;
 
     this.meshes = {};
     this._buildProceduralAccessories();
+
+    const syncAttachMetrics = (h, widthFactor = 1.0, depthFactor = 1.0) => {
+      const ratio = (Number(h) || this.player.actualHeight || 1.28) / 1.28;
+      const wf = Number(widthFactor) || this.player.widthFactor || 1.0;
+      const df = Number(depthFactor) || this.player.depthFactor || 1.0;
+      this.attachGroup.scale.setScalar(ratio);
+
+      // Anti-clipping offsets for Slim / Standard / Chubby builds!
+      if (this.meshes.backpack) {
+        // Shift backpack slightly backward on chubby builds so it never sinks into the back
+        this.meshes.backpack.position.z = -(df - 1.0) * 0.16;
+        this.meshes.backpack.scale.set(1 + (wf - 1) * 0.35, 1, 1);
+      }
+      if (this.meshes.gold_medal) {
+        this.meshes.gold_medal.position.z = (df - 1.0) * 0.13;
+      }
+      if (this.meshes.sun_hat) {
+        this.meshes.sun_hat.scale.set(1 + (wf - 1) * 0.65, 1, 1 + (df - 1) * 0.65);
+      }
+    };
+    syncAttachMetrics(this.player.actualHeight, this.player.widthFactor, this.player.depthFactor);
+    this.player.onHeightChange = syncAttachMetrics;
 
     // Strict 20-particle object pool for rainbow step trail
     this.trailPool = [];

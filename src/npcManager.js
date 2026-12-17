@@ -9,6 +9,8 @@ import { isMobileDevice } from './scene.js';
 import {
   ADULT_HEIGHT_SPECS,
   getGradeTargetHeight,
+  getRandomStudentBuild,
+  getAdultBuild,
   getWalkCadenceFactor,
   normalizeCharacterToHeight,
   getOverheadY,
@@ -502,7 +504,7 @@ export class CampusNPCManager {
     }
   }
 
-  _spawnCharacter({ id, role, tag, grade, genderLabel, targetHeight }) {
+  _spawnCharacter({ id, role, tag, grade, genderLabel, targetHeight, widthFactor = 1.0, depthFactor = 1.0 }) {
     const tpl = this._templates.get(role);
     const root = new THREE.Group();
     const isStudent = role === 'npc_boy' || role === 'npc_girl';
@@ -530,10 +532,12 @@ export class CampusNPCManager {
       model = this._procedural.buildRole(role);
     }
 
-    // Exact Box3 normalization + guaranteed shoe-sole grounding (box.min.y === 0)
-    normalizeCharacterToHeight(model, desiredHeight, {
+    // Exact Box3 normalization + outer-root body build variation (ZERO skeleton shearing!) + shoe-sole grounding
+    const norm = normalizeCharacterToHeight(model, desiredHeight, {
       centerXZ: false,
       subtleProportion: isStudent,
+      widthFactor,
+      depthFactor,
     });
     const baseModelY = model.position.y;
     root.add(model);
@@ -541,7 +545,7 @@ export class CampusNPCManager {
     // Optional 3D open storybook prop (shown only in STATE_READ!)
     const bookProp = createOpenStorybookProp();
     const charH = desiredHeight;
-    bookProp.position.set(0, charH * 0.56, 0.32 * (charH / 1.30));
+    bookProp.position.set(0, charH * 0.56, 0.32 * (charH / 1.30) * norm.depthFactor);
     bookProp.visible = false;
     root.add(bookProp);
 
@@ -563,7 +567,7 @@ export class CampusNPCManager {
     hitbox.position.y = hitboxH * 0.5;
     root.add(hitbox);
 
-    // Lightweight Grounded Soft Contact Shadow scaled cleanly to character height
+    // Lightweight Grounded Soft Contact Shadow scaled cleanly to both character height & body widthFactor
     if (!this._sharedShadowGeo) {
       this._sharedShadowGeo = new THREE.CircleGeometry(0.38, 12);
       this._sharedShadowMat = new THREE.MeshBasicMaterial({
@@ -575,7 +579,7 @@ export class CampusNPCManager {
     const npcShadow = new THREE.Mesh(this._sharedShadowGeo, this._sharedShadowMat);
     npcShadow.rotation.x = -Math.PI / 2;
     npcShadow.position.y = 0.025;
-    npcShadow.scale.setScalar(THREE.MathUtils.clamp(charH / 1.38, 0.82, 1.25));
+    npcShadow.scale.setScalar(THREE.MathUtils.clamp((charH / 1.38) * norm.widthFactor, 0.78, 1.35));
     root.add(npcShadow);
 
     // Dynamic floating speech bubble sprite (actualHeight + 0.25m, or above role tag)
@@ -589,6 +593,8 @@ export class CampusNPCManager {
       tag: tag || null,
       grade: grade || null,
       actualHeight: charH,
+      widthFactor: norm.widthFactor,
+      depthFactor: norm.depthFactor,
       baseModelY,
       subject: null,
       dialoguePaused: false,
@@ -662,15 +668,18 @@ export class CampusNPCManager {
       return cloned;
     };
 
-    // 1 Principal (Adult benchmark: 1.75m)
+    // 1 Principal (Adult benchmark: 1.75m + subtle realistic adult build)
+    const pBuild = getAdultBuild(100);
     this.principal = this._spawnCharacter({
       id: 0,
       role: 'npc_principal',
       tag: '校長',
       targetHeight: ADULT_HEIGHT_SPECS.principal,
+      widthFactor: pBuild.widthFactor,
+      depthFactor: pBuild.depthFactor,
     });
 
-    // 4 Teachers on desktop, 2 Teachers on mobile (female ~1.66m, PE male teacher ~1.75m)
+    // 4 Teachers on desktop, 2 Teachers on mobile (female ~1.66m, PE male teacher ~1.75m, subtle adult build 0.94-1.08)
     const teacherSpecs = [
       { tag: '中文老師', subject: 'chinese', height: ADULT_HEIGHT_SPECS.female_teacher },
       { tag: '英文老師', subject: 'english', height: ADULT_HEIGHT_SPECS.female_teacher + 0.02 },
@@ -680,22 +689,26 @@ export class CampusNPCManager {
     const teacherCount = this.isMobile ? 2 : 4;
     for (let i = 0; i < teacherCount; i++) {
       const spec = teacherSpecs[i];
+      const tBuild = getAdultBuild(200 + i);
       const t = this._spawnCharacter({
         id: 1 + i,
         role: 'npc_teacher',
         tag: spec.tag,
         targetHeight: spec.height,
+        widthFactor: tBuild.widthFactor,
+        depthFactor: tBuild.depthFactor,
       });
       t.subject = spec.subject;
       this.teachers.push(t);
     }
 
-    // Active Students: 58 on desktop, 12 on mobile — strict Grade 1–6 realistic heights (1.18m -> 1.51m ± jitter)
+    // Active Students: 58 on desktop, 12 on mobile — persistent Grade 1–6 height + realistic slim/standard/chubby build
     const studentPoolSize = this.isMobile ? 12 : 58;
     for (let i = 0; i < studentPoolSize; i++) {
       const isGirl = i % 2 === 1;
       const grade = (i % 6) + 1;
       const targetHeight = getGradeTargetHeight(grade, true, i + 1);
+      const sBuild = getRandomStudentBuild(i + 1);
       this.students.push(
         this._spawnCharacter({
           id: 5 + i,
@@ -703,6 +716,8 @@ export class CampusNPCManager {
           grade,
           genderLabel: isGirl ? '女生' : '男生',
           targetHeight,
+          widthFactor: sBuild.widthFactor,
+          depthFactor: sBuild.depthFactor,
         })
       );
     }

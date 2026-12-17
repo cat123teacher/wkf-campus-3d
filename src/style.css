@@ -3367,3 +3367,33 @@ body.photo-mode #nav-backdrop {
   color: #ffffff;
   box-shadow: 0 3px 10px rgba(37, 99, 235, 0.32);
 }
+
+.build-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.build-btn {
+  height: 32px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.build-btn:hover {
+  border-color: #6b3fa0;
+  background: #f5f3ff;
+}
+
+.build-btn.active {
+  background: linear-gradient(135deg, #6b3fa0, #2563eb);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(107, 63, 160, 0.3);
+}
