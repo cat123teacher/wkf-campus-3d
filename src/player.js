@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getContactShadowTexture } from './textures.js';
+import { CampusPathfinder } from './pathfinding.js';
 import {
   CAMPUS_DIMS,
   CLASSROOM_SPECS,
@@ -348,9 +349,28 @@ export class CampusPlayerController {
     this._lastPointerPos = { x: 0, y: 0 };
     this._raycaster = new THREE.Raycaster();
 
-    // Animated click-to-move destination marker
+    // Animated click-to-move destination marker & A* path preview line
+    this.pathfinder = new CampusPathfinder();
+    this._finalNavTarget = null;
+    this._finalNavFloor = null;
+    this._stuckTimer = 0;
+    this._stuckAnchor = new THREE.Vector3();
+    this._repathRetries = 0;
+
     this.clickMarker = this._createClickMarker();
     this.scene.add(this.clickMarker);
+
+    this.pathLine = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.65,
+      })
+    );
+    this.pathLine.visible = false;
+    this.pathLine.frustumCulled = false;
+    this.scene.add(this.pathLine);
 
     // Lightweight Grounded Soft Contact Shadow under Protagonist's Feet (zero dynamic shadow cost!)
     const contactShadow = new THREE.Mesh(
@@ -497,18 +517,34 @@ export class CampusPlayerController {
   _createClickMarker() {
     const g = new THREE.Group();
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.28, 0.44, 28),
+      new THREE.RingGeometry(0.28, 0.48, 28),
       new THREE.MeshBasicMaterial({
-        color: 0xffd43b,
+        color: 0x38bdf8,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
       })
     );
     ring.rotation.x = -Math.PI / 2;
     g.add(ring);
     g.visible = false;
     return g;
+  }
+
+  _updatePathPreviewLine() {
+    if (!this.pathLine) return;
+    if (this.waypoints.length === 0) {
+      this.pathLine.visible = false;
+      return;
+    }
+    const cur = this.playerGroup.position;
+    const pts = [new THREE.Vector3(cur.x, cur.y + 0.12, cur.z)];
+    for (const wp of this.waypoints) {
+      pts.push(new THREE.Vector3(wp.x, wp.y + 0.12, wp.z));
+    }
+    this.pathLine.geometry.dispose();
+    this.pathLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    this.pathLine.visible = true;
   }
 
   _bindEvents() {
@@ -733,7 +769,43 @@ export class CampusPlayerController {
 
   clearWaypoints() {
     this.waypoints = [];
+    this._finalNavTarget = null;
+    this._finalNavFloor = null;
+    this._stuckTimer = 0;
+    this._repathRetries = 0;
     this.clickMarker.visible = false;
+    if (this.pathLine) this.pathLine.visible = false;
+  }
+
+  /**
+   * Public A* Smart Navigation API (auto-snaps blocked targets, routes around pillars/planters/walls & cross-floor stairs!)
+   */
+  navigateTo(targetPos, targetFloorHint = null, isRetry = false) {
+    if (this.isSitting) this.standUp();
+    const clamped = new THREE.Vector3(
+      THREE.MathUtils.clamp(targetPos.x, -CAMPUS_DIMS.halfW + 1.5, CAMPUS_DIMS.halfW - 1.5),
+      targetPos.y,
+      THREE.MathUtils.clamp(targetPos.z, -CAMPUS_DIMS.halfD + 1.5, CAMPUS_DIMS.halfD - 1.5)
+    );
+
+    const path = this.pathfinder.findPath(this.playerGroup.position, clamped, targetFloorHint);
+    if (!path || path.length === 0) {
+      this.clearWaypoints();
+      return false;
+    }
+
+    this.waypoints = path;
+    const endPt = path[path.length - 1];
+    this._finalNavTarget = endPt.clone();
+    this._finalNavFloor = targetFloorHint;
+    this._stuckTimer = 0;
+    this._stuckAnchor.copy(this.playerGroup.position);
+    if (!isRetry) this._repathRetries = 0;
+
+    this.clickMarker.position.set(endPt.x, endPt.y + 0.08, endPt.z);
+    this.clickMarker.visible = true;
+    this._updatePathPreviewLine();
+    return true;
   }
 
   teleportTo(pos, lookAtPos) {
@@ -778,29 +850,16 @@ export class CampusPlayerController {
     const targetFloor = hit.object.userData.walkableFloor || 'GF';
     const pt = hit.point.clone();
 
-    // Clamp inside campus bounds
-    pt.x = THREE.MathUtils.clamp(pt.x, -CAMPUS_DIMS.halfW + 1.5, CAMPUS_DIMS.halfW - 1.5);
-    pt.z = THREE.MathUtils.clamp(pt.z, -CAMPUS_DIMS.halfD + 1.5, CAMPUS_DIMS.halfD - 1.5);
-
-    const curY = this.playerGroup.position.y;
-    const playerOn1F = curY >= 2.6;
-    const targetOn1F = targetFloor === '1F' || pt.y >= 3.5;
-
-    const path = [];
-    if (!playerOn1F && targetOn1F) {
-      // Automatically route UP the iconic diagonal Grand Staircase!
-      path.push(new THREE.Vector3(STAIR_BASIS.bottomApproach.x, 0, STAIR_BASIS.bottomApproach.z));
-      path.push(new THREE.Vector3(STAIR_BASIS.topApproach.x, CAMPUS_DIMS.f1Y, STAIR_BASIS.topApproach.z));
-    } else if (playerOn1F && !targetOn1F && targetFloor !== 'STAIRS') {
-      // Automatically route DOWN the diagonal Grand Staircase!
-      path.push(new THREE.Vector3(STAIR_BASIS.topApproach.x, CAMPUS_DIMS.f1Y, STAIR_BASIS.topApproach.z));
-      path.push(new THREE.Vector3(STAIR_BASIS.bottomApproach.x, 0, STAIR_BASIS.bottomApproach.z));
+    if (targetFloor === 'STAIRS') {
+      // Direct click on stairs: allow direct walk onto stair step
+      this.waypoints = [pt];
+      this.clickMarker.position.set(pt.x, pt.y + 0.08, pt.z);
+      this.clickMarker.visible = true;
+      this._updatePathPreviewLine();
+      return;
     }
-    path.push(pt);
 
-    this.waypoints = path;
-    this.clickMarker.position.set(pt.x, pt.y + 0.08, pt.z);
-    this.clickMarker.visible = true;
+    this.navigateTo(pt, targetFloor);
   }
 
   /**
@@ -940,17 +999,22 @@ export class CampusPlayerController {
       this.facingYaw = Math.atan2(moveDir.x, moveDir.z);
       isMoving = true;
     } else if (!this.controlLocked && !this.isSitting && this.waypoints.length > 0) {
-      // 2. Click-to-Move Waypoint Following
+      // 2. A* Smart Waypoint Following + Wall Sliding + Stuck Auto-Recovery
       const target = this.waypoints[0];
       const cur = this.playerGroup.position;
       const dx = target.x - cur.x;
       const dz = target.z - cur.z;
       const dist = Math.hypot(dx, dz);
+      const arriveThreshold = this.waypoints.length > 1 ? 0.42 : 0.35;
 
-      if (dist < 0.45) {
+      if (dist < arriveThreshold) {
         this.waypoints.shift();
+        this._stuckTimer = 0;
+        this._stuckAnchor.copy(cur);
         if (this.waypoints.length === 0) {
-          this.clickMarker.visible = false;
+          this.clearWaypoints();
+        } else {
+          this._updatePathPreviewLine();
         }
       } else {
         const step = Math.min(dist, moveSpeed * dt);
@@ -960,11 +1024,32 @@ export class CampusPlayerController {
           this._tryMove(cur.x + vx, cur.z + vz) ||
           this._tryMove(cur.x + vx, cur.z) ||
           this._tryMove(cur.x, cur.z + vz);
-        if (!ok) {
-          this.clearWaypoints();
-        } else {
+
+        if (ok) {
           this.facingYaw = Math.atan2(dx, dz);
           isMoving = true;
+        }
+
+        // Stuck detection: if actual displacement < 0.08m over 0.6s, try re-pathing (max 2 retries) or stop cleanly
+        this._stuckTimer += dt;
+        if (this._stuckTimer >= 0.6) {
+          const disp = Math.hypot(cur.x - this._stuckAnchor.x, cur.z - this._stuckAnchor.z);
+          if (disp < 0.08) {
+            if (this._finalNavTarget && this._repathRetries < 2) {
+              this._repathRetries += 1;
+              // Gentle lateral sidestep nudge before re-running A*
+              const sideX = -dz / dist;
+              const sideZ = dx / dist;
+              const sign = this._repathRetries % 2 === 1 ? 0.35 : -0.35;
+              this._tryMove(cur.x + sideX * sign, cur.z + sideZ * sign);
+              this.navigateTo(this._finalNavTarget, this._finalNavFloor, true);
+            } else {
+              this.clearWaypoints();
+            }
+          } else {
+            this._stuckTimer = 0;
+            this._stuckAnchor.copy(cur);
+          }
         }
       }
     }
