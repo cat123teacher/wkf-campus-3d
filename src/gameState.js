@@ -14,6 +14,10 @@ const DEFAULT_STATE = {
   unlockedAccessories: [],
   equippedAccessories: [],
   highScores: {},
+  talkedRoles: [],
+  talkedNpcIds: [],
+  friendlyAngelAwarded: false,
+  discoveredProps: [],
 };
 
 let _sharedAudioCtx = null;
@@ -79,6 +83,10 @@ export class CampusGameState {
           unlockedAccessories: [],
           equippedAccessories: [],
           highScores: {},
+          talkedRoles: [],
+          talkedNpcIds: [],
+          friendlyAngelAwarded: false,
+          discoveredProps: [],
         };
       }
       const parsed = JSON.parse(raw);
@@ -89,6 +97,10 @@ export class CampusGameState {
         unlockedAccessories: Array.isArray(parsed.unlockedAccessories) ? parsed.unlockedAccessories : [],
         equippedAccessories: Array.isArray(parsed.equippedAccessories) ? parsed.equippedAccessories : [],
         highScores: parsed.highScores && typeof parsed.highScores === 'object' ? parsed.highScores : {},
+        talkedRoles: Array.isArray(parsed.talkedRoles) ? parsed.talkedRoles : [],
+        talkedNpcIds: Array.isArray(parsed.talkedNpcIds) ? parsed.talkedNpcIds : [],
+        friendlyAngelAwarded: !!parsed.friendlyAngelAwarded,
+        discoveredProps: Array.isArray(parsed.discoveredProps) ? parsed.discoveredProps : [],
       };
     } catch {
       return {
@@ -98,6 +110,10 @@ export class CampusGameState {
         unlockedAccessories: [],
         equippedAccessories: [],
         highScores: {},
+        talkedRoles: [],
+        talkedNpcIds: [],
+        friendlyAngelAwarded: false,
+        discoveredProps: [],
       };
     }
   }
@@ -178,6 +194,48 @@ export class CampusGameState {
       this.state.equippedAccessories.push(accId);
     }
     this._save();
+    this._emit();
+    return true;
+  }
+
+  recordDialogue(npcId, roleType) {
+    let changed = false;
+    if (npcId !== undefined && !this.state.talkedNpcIds.includes(npcId)) {
+      this.state.talkedNpcIds.push(npcId);
+      changed = true;
+    }
+    if (roleType && !this.state.talkedRoles.includes(roleType)) {
+      this.state.talkedRoles.push(roleType);
+      changed = true;
+    }
+    let newlyUnlockedAngel = false;
+    if (
+      !this.state.friendlyAngelAwarded &&
+      this.state.talkedRoles.includes('principal') &&
+      this.state.talkedRoles.includes('teacher') &&
+      this.state.talkedRoles.includes('student')
+    ) {
+      this.state.friendlyAngelAwarded = true;
+      this.state.stars += 10;
+      newlyUnlockedAngel = true;
+      changed = true;
+      this._syncStarUI(true);
+      playSoftChime(659.25, 1318.5, 0.36);
+    }
+    if (changed) {
+      this._save();
+      this._emit();
+    }
+    return { newlyUnlockedAngel, friendsCount: this.state.talkedNpcIds.length };
+  }
+
+  discoverProp(propTypeId, rewardStars = 2) {
+    if (!propTypeId || this.state.discoveredProps.includes(propTypeId)) return false;
+    this.state.discoveredProps.push(propTypeId);
+    this.state.stars += rewardStars;
+    this._save();
+    this._syncStarUI(true);
+    playSoftChime(880, 1318.5, 0.25);
     this._emit();
     return true;
   }

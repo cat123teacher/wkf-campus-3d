@@ -293,12 +293,13 @@ function createChallengeSoccerBallTex() {
 }
 
 export class CampusMiniGames {
-  constructor({ scene, gfGroup, f1Group, playerController, gameState }) {
+  constructor({ scene, gfGroup, f1Group, playerController, gameState, voiceManager }) {
     this.scene = scene;
     this.gfGroup = gfGroup;
     this.f1Group = f1Group;
     this.player = playerController;
     this.gameState = gameState;
+    this.voice = voiceManager;
 
     // 1. Soccer Penalty Challenge state
     this.penaltySpot = new THREE.Vector3(35.0, 0.24, 7.8);
@@ -574,6 +575,14 @@ export class CampusMiniGames {
       this._closeModal();
     });
 
+    document.getElementById('btn-quiz-read')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const item = this.quizQuestions[this.quizIdx];
+      if (!item || !this.voice) return;
+      const full = `${item.q}。選項 A：${item.opts[0]}；選項 B：${item.opts[1]}；選項 C：${item.opts[2]}。`;
+      this.voice.speak(full, 'narrator', true);
+    });
+
     this.quizNextBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.quizIdx += 1;
@@ -785,6 +794,17 @@ export class CampusMiniGames {
       this._closeModal();
     });
 
+    document.getElementById('btn-riddle-read')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const item = RIDDLE_BANK[this.riddleIdx];
+      if (!item || !this.voice) return;
+      const expShown = this.riddleExpEl && !this.riddleExpEl.classList.contains('hidden');
+      const speech = expShown
+        ? this.riddleExpEl.textContent
+        : `${item.q}。選項 A：${item.opts[0]}；選項 B：${item.opts[1]}；選項 C：${item.opts[2]}。`;
+      this.voice.speak(speech, 'narrator', true);
+    });
+
     this.riddleNextBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.riddleIdx = (this.riddleIdx + 1) % RIDDLE_BANK.length;
@@ -856,6 +876,7 @@ export class CampusMiniGames {
   }
 
   _closeModal() {
+    this.voice?.stop();
     this.activeModal = null;
     this.quizModalEl?.classList.add('hidden');
     this.pianoPanelEl?.classList.add('hidden');

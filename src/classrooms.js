@@ -625,10 +625,12 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     currentSchedulePeriod = periodId;
     classroomTeachersGroup.visible = periodId === 'CLASS';
 
-    // Occupancy ratio: CLASS 100%, RECESS ~25%, MORNING ~35%, DISMISSAL ~20%
+    // Occupancy ratio: CLASS 100%, ASSEMBLY 0% (whole school at soccer pitch), RECESS ~25%, MORNING ~35%, DISMISSAL ~20%
     for (const m of studentMeta) {
       if (periodId === 'CLASS') {
         m.present = true;
+      } else if (periodId === 'ASSEMBLY') {
+        m.present = false;
       } else if (periodId === 'RECESS') {
         m.present = m.idx % 4 === 0; // 25% quiet readers stay in class
       } else if (periodId === 'MORNING') {

@@ -70,14 +70,35 @@
     <span id="schedule-clock-text" class="schedule-clock">🔔 10:15 小息時間</span>
     <div class="schedule-btns">
       <button class="sched-btn" data-period="MORNING">上學</button>
+      <button class="sched-btn" data-period="ASSEMBLY">🚩 升旗</button>
       <button class="sched-btn" data-period="CLASS">上課</button>
       <button class="sched-btn active" data-period="RECESS">小息</button>
       <button class="sched-btn" data-period="DISMISSAL">放學</button>
     </div>
     <button id="btn-schedule-pause" class="sched-icon-btn" title="暫停自動流逝">⏸</button>
     <button id="btn-schedule-mute" class="sched-icon-btn" title="靜音校園鐘聲">🔊</button>
-    <button id="btn-weather-toggle" class="top-mini-btn weather-btn" type="button" title="一鍵切換天氣（晴天 / 黃昏 / 微雨）">☀️ 晴天</button>
+    <button id="btn-weather-toggle" class="top-mini-btn weather-btn" type="button" title="點擊查看天氣／季節倒數與快速切換">🌸 春季 · ☀️ 晴朗藍天</button>
   </div>
+
+  <!-- Collapsible Weather & Season Auto-Cycle Popover -->
+  <div id="weather-popover" class="glass-panel weather-popover hidden">
+    <div id="weather-countdown-text" class="weather-countdown-text">下次天氣：60s ｜ 下次季節：5m 00s</div>
+    <div class="weather-pop-actions">
+      <button id="btn-next-weather" class="weather-pop-btn" type="button">⏭️ 下一個天氣</button>
+      <button id="btn-next-season" class="weather-pop-btn" type="button">⏭️ 下一個季節</button>
+      <button id="btn-pause-weather" class="weather-pop-btn secondary" type="button">⏸️ 暫停自動變換</button>
+    </div>
+  </div>
+
+  <!-- RPG Translucent Campus Mini Site Map (Top-Right, Click to Expand) -->
+  <div id="minimap-wrap" class="minimap-wrap" title="點擊放大全校地圖">
+    <canvas id="minimap-canvas"></canvas>
+    <span id="minimap-floor-badge" class="minimap-floor-badge">G/F 地下</span>
+    <span class="minimap-compass">N</span>
+    <button id="minimap-hide-btn" class="minimap-icon-btn" type="button" title="收合地圖">−</button>
+    <button id="minimap-close-expand" class="minimap-close-expand hidden" type="button" title="縮小地圖">✕</button>
+  </div>
+  <button id="minimap-restore-btn" class="minimap-restore-btn hidden" type="button" title="顯示迷你地圖">🗺️ 地圖</button>
 
   <!-- Top-Right Campus Teleport Menu -->
   <aside id="nav-panel" class="glass-panel">
@@ -172,6 +193,7 @@
 
   <!-- Hotspot Info Card Modal -->
   <div id="info-card" class="glass-panel info-card hidden">
+    <button id="btn-info-read" class="read-aloud-btn card-read-pos" type="button" title="廣東話朗讀景點介紹">🔊 朗讀</button>
     <button id="info-card-close" class="info-close" aria-label="關閉">×</button>
     <div class="info-badge" id="info-card-floor">地下 G/F · 打卡點</div>
     <h2 id="info-card-title">正門校名牌</h2>
@@ -202,6 +224,7 @@
 
   <!-- Discovery / Quest Reward Toast Banner -->
   <div id="discovery-toast" class="glass-panel discovery-toast hidden">
+    <button id="btn-toast-read" class="read-aloud-btn toast-read-pos" type="button" title="廣東話朗讀">🔊 朗讀</button>
     <div id="discovery-toast-title" class="discovery-toast-title">⭐ 收集景點印章</div>
     <div id="discovery-toast-desc" class="discovery-toast-desc"></div>
   </div>
@@ -255,6 +278,7 @@
   <!-- Phase 3: Grade 1-6 Interactive Whiteboard Quiz Modal -->
   <div id="quiz-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="phase2-modal-card whiteboard-card">
+      <button id="btn-quiz-read" class="read-aloud-btn modal-read-pos" type="button" title="廣東話朗讀題目">🔊 朗讀</button>
       <button id="quiz-modal-close" class="info-close" type="button" aria-label="關閉">×</button>
       <div id="quiz-progress" class="char-modal-badge">第 1 / 3 題</div>
       <h2 id="quiz-title" class="phase2-modal-title">📝 Grade 1 電子白板趣味問答</h2>
@@ -282,6 +306,7 @@
   <!-- Phase 3: 1/F Library Daily Story & Riddle Book Modal -->
   <div id="riddle-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="phase2-modal-card book-card">
+      <button id="btn-riddle-read" class="read-aloud-btn modal-read-pos" type="button" title="廣東話朗讀故事與謎語">🔊 朗讀</button>
       <button id="riddle-modal-close" class="info-close" type="button" aria-label="關閉">×</button>
       <div class="riddle-top-row">
         <span id="riddle-tag" class="char-modal-badge">📖 趣味謎語</span>
@@ -293,6 +318,49 @@
       <div id="riddle-explain" class="riddle-explain hidden"></div>
       <button id="btn-riddle-next" class="char-start-btn hidden" type="button" style="margin-top: 12px;">下一題故事／謎語 →</button>
     </div>
+  </div>
+
+  <!-- Solemn Flag-Raising Ceremony Progress Banner -->
+  <div id="ceremony-bar" class="glass-panel ceremony-bar hidden">
+    <div class="ceremony-top-row">
+      <span id="ceremony-status-text" class="ceremony-status-text">🚩 升旗禮進行中</span>
+      <button id="btn-ceremony-cam" class="ceremony-cam-btn" type="button">🎬 仰視觀禮鏡頭</button>
+    </div>
+    <div class="ceremony-progress-track">
+      <div id="ceremony-progress-fill" class="ceremony-progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- Bilingual Magic Globe Learning Card & Track Sprint Countdown Bar -->
+  <div id="bilingual-card" class="glass-panel bilingual-card hidden">
+    <span id="bilingual-emoji" class="bilingual-emoji">🌍</span>
+    <div class="bilingual-words">
+      <div id="bilingual-en" class="bilingual-en">Hong Kong</div>
+      <div id="bilingual-zh" class="bilingual-zh">香港</div>
+    </div>
+  </div>
+  <div id="sprint-timer-bar" class="sprint-timer-bar hidden">
+    <span id="sprint-timer-text">🏁 跑道衝刺計時：8.0 秒</span>
+  </div>
+
+  <!-- RPG-Style Bottom NPC Dialogue Box -->
+  <div id="rpg-dialogue-box" class="glass-panel rpg-dialogue-box hidden" role="dialog" aria-label="校園人物對話">
+    <div class="rpg-voice-controls">
+      <button id="rpg-btn-replay" class="rpg-mini-ctrl" type="button" title="重聽這一句">🔁 重聽</button>
+      <button id="rpg-btn-voice-toggle" class="rpg-mini-ctrl" type="button" title="獨立開關廣東話朗讀">🗣️ 語音開</button>
+      <button id="rpg-dialogue-close" class="rpg-mini-close" type="button" aria-label="關閉對話">×</button>
+    </div>
+    <div class="rpg-dialogue-top">
+      <div id="rpg-avatar-icon" class="rpg-avatar-icon">👔</div>
+      <div class="rpg-dialogue-content">
+        <div class="rpg-badge-row">
+          <div id="rpg-role-badge" class="rpg-role-badge principal">👔 校長</div>
+          <span id="rpg-speaking-wave" class="rpg-speaking-wave hidden" title="廣東話朗讀中">🔊</span>
+        </div>
+        <div id="rpg-dialogue-text" class="rpg-dialogue-text" title="點擊即時顯示整句"></div>
+      </div>
+    </div>
+    <div id="rpg-dialogue-options" class="rpg-dialogue-options"></div>
   </div>
 
   <!-- Dynamic Primary Interact Button (Bottom-Right, shown only within 2.5m of interactable) -->

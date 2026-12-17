@@ -17,6 +17,11 @@ import { CampusAccessorySystem } from './accessories.js';
 import { CampusMiniGames } from './miniGames.js';
 import { CampusSchoolBus } from './schoolBus.js';
 import { CampusWeatherSystem } from './weatherSystem.js';
+import { CampusMiniMap } from './minimap.js';
+import { CampusNPCDialogue } from './npcDialogue.js';
+import { CampusVoiceManager } from './voiceManager.js';
+import { CampusInteractiveProps } from './interactiveProps.js';
+import { CampusFlagCeremony } from './flagCeremony.js';
 
 function showErrorBanner(msg) {
   const banner = document.getElementById('error-banner');
@@ -92,27 +97,35 @@ async function bootstrap() {
   await npcManager.init();
   if (savedProfile.name) npcManager.setPlayerName(savedProfile.name);
 
-  // Phase 4: Scheduled Yellow School Bus & Dynamic Weather System
+  // Phase 4 & 5: Scheduled Yellow School Bus & 10-Weather / 4-Season Auto Ecosystem
   const schoolBus = new CampusSchoolBus({ gfGroup, playerController });
 
+  let scheduleManager = null;
+  let flagCeremony = null;
   const weatherSystem = new CampusWeatherSystem({
     scene,
     sunLight,
+    mats,
+    isMutedFn: () => !!scheduleManager?.muted,
     onWeatherChange: (weatherId) => {
       npcManager.setWeather(weatherId);
+    },
+    onSeasonChange: (seasonId) => {
+      npcManager.setSeason(seasonId);
     },
   });
 
   // Living Campus Schedule Manager (MORNING / CLASS / RECESS / DISMISSAL + Web Audio Bell)
-  const scheduleManager = new SchoolScheduleManager({
+  scheduleManager = new SchoolScheduleManager({
     sunLight,
     renderer,
     onPeriodChange: (periodId) => {
       classroomsSystem?.setSchedulePeriod(periodId);
       npcManager.setSchedulePeriod(periodId);
       schoolBus.setSchedulePeriod(periodId);
-      if (weatherSystem.currentMode.id === 'RAIN') {
-        npcManager.setWeather('RAIN');
+      flagCeremony?.setSchedulePeriod(periodId);
+      if (periodId !== 'ASSEMBLY' && (weatherSystem.currentMode.id === 'RAIN' || weatherSystem.currentMode.id === 'STORM')) {
+        npcManager.setWeather(weatherSystem.currentMode.id);
       }
     },
   });
@@ -126,6 +139,8 @@ async function bootstrap() {
     npcCardEl?.classList.add('hidden');
   });
 
+  let npcDialogue = null;
+  let interactiveProps = null;
   const inspectRaycaster = new THREE.Raycaster();
   let inspectDown = { x: 0, y: 0 };
   renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -139,12 +154,19 @@ async function bootstrap() {
       -((e.clientY - rect.top) / rect.height) * 2 + 1
     );
     inspectRaycaster.setFromCamera(ndc, camera);
-    const info = npcManager.pickNPC(inspectRaycaster);
-    if (info && npcCardEl) {
-      npcMetaEl.textContent = `${info.floorLabel} · ${info.roleLabel}`;
-      npcTitleEl.textContent = info.title;
-      npcDescEl.textContent = info.activityDesc;
-      npcCardEl.classList.remove('hidden');
+    const tappedNpc = npcManager.pickNPCRecord(inspectRaycaster);
+    if (tappedNpc && npcDialogue) {
+      npcDialogue.handleDirectTapNPC(tappedNpc);
+    } else if (interactiveProps && interactiveProps.handleDirectTap(inspectRaycaster, playerController.playerGroup.position)) {
+      // Triggered an interactive 3D campus prop directly!
+    } else {
+      const info = npcManager.pickNPC(inspectRaycaster);
+      if (info && npcCardEl) {
+        npcMetaEl.textContent = `${info.floorLabel} · ${info.roleLabel}`;
+        npcTitleEl.textContent = info.title;
+        npcDescEl.textContent = info.activityDesc;
+        npcCardEl.classList.remove('hidden');
+      }
     }
   });
 
@@ -196,6 +218,16 @@ async function bootstrap() {
     gameState,
   });
 
+  // Cantonese Web Speech API Voice Manager (synced with global mute button)
+  const voiceManager = new CampusVoiceManager({
+    isGlobalMutedFn: () => !!scheduleManager?.muted,
+  });
+  document.getElementById('btn-schedule-mute')?.addEventListener('click', () => {
+    setTimeout(() => {
+      if (scheduleManager?.muted) voiceManager.stop();
+    }, 0);
+  });
+
   // Phase 3: 4 Zone-Specific Mini-Games (Soccer Penalty, Grade 1-6 Quiz, Piano, Library Riddles)
   const miniGames = new CampusMiniGames({
     scene,
@@ -203,6 +235,55 @@ async function bootstrap() {
     f1Group,
     playerController,
     gameState,
+    voiceManager,
+  });
+
+  // RPG-Style NPC Dialogue & Deep Interaction System
+  npcDialogue = new CampusNPCDialogue({
+    scene,
+    npcManager,
+    playerController,
+    gameState,
+    scheduleManager,
+    weatherSystem,
+    questManager,
+    voiceManager,
+    isMutedFn: () => !!scheduleManager?.muted,
+  });
+
+  // 8 Interactive Animated, Musical & Bilingual Campus Props
+  interactiveProps = new CampusInteractiveProps({
+    scene,
+    gfGroup,
+    f1Group,
+    playerController,
+    gameState,
+    voiceManager,
+    isMutedFn: () => !!scheduleManager?.muted,
+  });
+
+  // Daily 08:05 Whole-School Flag-Raising Ceremony System
+  flagCeremony = new CampusFlagCeremony({
+    gfGroup,
+    camera,
+    playerController,
+    npcManager,
+    gameState,
+    voiceManager,
+    weatherSystem,
+    scheduleManager,
+    isMutedFn: () => !!scheduleManager?.muted,
+  });
+
+  // Phase 5: RPG-Style Translucent Mini Site Map (2D Canvas, 0 extra WebGL Draw Calls)
+  const miniMap = new CampusMiniMap({
+    playerController,
+    npcManager,
+    passportSystem,
+    questManager,
+    schoolBus,
+    gameState,
+    flagCeremony,
   });
 
   ui = new CampusUI({
@@ -219,6 +300,10 @@ async function bootstrap() {
     elevatorSystem,
     questManager,
     miniGames,
+    npcDialogue,
+    voiceManager,
+    interactiveProps,
+    flagCeremony,
   });
 
   setProgress(100, '準備完成！歡迎進入王錦輝中小學 3D 校園');
@@ -260,6 +345,10 @@ async function bootstrap() {
     miniGames.update(dt);
     schoolBus.update(dt, elapsed);
     weatherSystem.update(dt, camera);
+    npcDialogue.update(dt, elapsed);
+    interactiveProps.update(dt, elapsed, playerController.playerGroup.position);
+    flagCeremony.update(dt, elapsed);
+    miniMap.update(performance.now());
     classroomsSystem?.update(playerController.playerGroup.position, elapsed);
     npcManager.update(dt, elapsed, camera, playerController.playerGroup.position, playerController.cameraMode);
     ui.update(elapsed);

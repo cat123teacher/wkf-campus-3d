@@ -20,6 +20,19 @@ export const SCHEDULE_PERIODS = [
     exposure: 0.90,
   },
   {
+    id: 'ASSEMBLY',
+    time: '08:05',
+    label: '升旗禮',
+    shortLabel: '升旗',
+    icon: '🚩',
+    playBell: true,
+    sunColor: 0xffe6bd,
+    sunIntensity: 2.3,
+    sunElevationDeg: 28,
+    sunAzimuthDeg: 115,
+    exposure: 0.92,
+  },
+  {
     id: 'CLASS',
     time: '08:30',
     label: '上課時間',
@@ -66,7 +79,7 @@ export class SchoolScheduleManager {
     this.renderer = renderer;
     this.onPeriodChange = onPeriodChange;
 
-    this.periodIndex = 2; // Start in lively RECESS (10:15 小息時間) so campus feels immediately alive!
+    this.periodIndex = 3; // Start in lively RECESS (10:15 小息時間) so campus feels immediately alive!
     this.periodDuration = 90; // 90 seconds per period
     this.timer = 0;
     this.autoAdvance = true;
@@ -218,8 +231,8 @@ export class SchoolScheduleManager {
   }
 
   update(dt) {
-    // Auto-cycle schedule every 90 seconds
-    if (this.autoAdvance) {
+    // Auto-cycle schedule every 90 seconds (ASSEMBLY manages its own ~55s completion -> CLASS)
+    if (this.autoAdvance && this.currentPeriod.id !== 'ASSEMBLY') {
       this.timer += dt;
       if (this.timer >= this.periodDuration) {
         const nextIdx = (this.periodIndex + 1) % SCHEDULE_PERIODS.length;

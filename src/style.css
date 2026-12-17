@@ -1882,3 +1882,554 @@ body.photo-mode #discovery-toast {
   color: #1e3a8a;
   border-color: #2563eb;
 }
+
+/* ============================================================================
+   PHASE 5: RPG Translucent Mini Site Map & Weather/Season Auto-Cycle Popover
+   ============================================================================ */
+
+.weather-popover {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+}
+
+.weather-countdown-text {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e3a8a;
+  text-align: center;
+}
+
+.weather-pop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.weather-pop-btn {
+  padding: 5px 10px;
+  border: none;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.weather-pop-btn.secondary {
+  background: rgba(15, 23, 42, 0.12);
+  color: #1e293b;
+}
+
+/* RPG Translucent Mini Map (Top-Right below nav toggle, Click to Expand) */
+.minimap-wrap {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 28;
+  width: 190px;
+  height: 150px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.34);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: width 0.22s ease, height 0.22s ease, top 0.22s ease, right 0.22s ease, background 0.22s ease;
+}
+
+.minimap-wrap.expanded {
+  top: 50%;
+  right: 50%;
+  transform: translate(50%, -50%);
+  width: min(92vw, 660px);
+  height: min(74dvh, 500px);
+  z-index: 70;
+  background: rgba(15, 23, 42, 0.84);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+}
+
+#minimap-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.minimap-floor-badge {
+  position: absolute;
+  top: 6px;
+  left: 7px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 58, 138, 0.84);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.minimap-compass {
+  position: absolute;
+  top: 6px;
+  right: 28px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #f87171;
+  font-size: 10px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.minimap-icon-btn {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.minimap-close-expand {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.minimap-wrap.expanded .minimap-icon-btn,
+.minimap-wrap.expanded .minimap-compass {
+  right: 48px;
+  top: 14px;
+}
+
+.minimap-wrap.expanded .minimap-icon-btn {
+  display: none;
+}
+
+.minimap-restore-btn {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 28;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(15, 23, 42, 0.65);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Hide minimap & weather popover during Photo Mode */
+body.photo-mode #minimap-wrap,
+body.photo-mode #minimap-restore-btn,
+body.photo-mode #weather-popover {
+  display: none !important;
+}
+
+@media (max-width: 900px) {
+  .minimap-wrap {
+    top: 58px;
+    right: 10px;
+    width: 135px;
+    height: 110px;
+  }
+  .minimap-restore-btn {
+    top: 58px;
+    right: 10px;
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+}
+
+/* ============================================================================
+   RPG-STYLE NPC BOTTOM DIALOGUE BOX (Kid-Friendly & Mobile Responsive)
+   ============================================================================ */
+
+body.dialogue-open #joystick-zone,
+body.dialogue-open #action-btns-cluster,
+body.dialogue-open #interact-main-btn,
+body.dialogue-open #bottom-dock,
+body.dialogue-open #npc-status-card {
+  display: none !important;
+}
+
+.rpg-dialogue-box {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 68;
+  width: min(94vw, 680px);
+  max-height: 70dvh;
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid rgba(59, 130, 246, 0.35);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.34);
+  animation: cardSlideUp 0.2s ease;
+}
+
+.rpg-dialogue-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding-right: 26px;
+}
+
+.rpg-avatar-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #eff6ff, #dbeafe);
+  border: 2px solid #93c5fd;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  flex-shrink: 0;
+}
+
+.rpg-dialogue-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.rpg-role-badge {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.rpg-role-badge.principal { background: linear-gradient(135deg, #1e3a8a, #2563eb); }
+.rpg-role-badge.teacher { background: linear-gradient(135deg, #7c3aed, #a855f7); }
+.rpg-role-badge.student { background: linear-gradient(135deg, #0d9488, #14b8a6); }
+
+.rpg-dialogue-text {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.55;
+  color: #0f172a;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.rpg-dialogue-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rpg-opt-btn {
+  flex: 1 1 190px;
+  padding: 11px 14px;
+  border: 1.5px solid #93c5fd;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffffff, #eff6ff);
+  color: #1e3a8a;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.rpg-opt-btn:hover {
+  background: #dbeafe;
+  border-color: #2563eb;
+}
+
+.rpg-opt-btn:active {
+  transform: scale(0.97);
+}
+
+.rpg-opt-btn.secondary {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+body.photo-mode #rpg-dialogue-box {
+  display: none !important;
+}
+
+@media (max-width: 640px) {
+  .rpg-dialogue-box {
+    padding: 13px 14px;
+  }
+  .rpg-avatar-icon {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+  }
+  .rpg-dialogue-text {
+    font-size: 14px;
+    min-height: 38px;
+  }
+  .rpg-opt-btn {
+    flex: 1 1 100%;
+    padding: 10px 12px;
+    font-size: 13.5px;
+  }
+}
+
+/* ============================================================================
+   CANTONESE VOICE CONTROLS & READ-ALOUD BUTTONS
+   ============================================================================ */
+
+.rpg-voice-controls {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rpg-mini-ctrl {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  background: rgba(239, 246, 255, 0.92);
+  color: #1e40af;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rpg-mini-ctrl.off {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: #cbd5e1;
+}
+
+.rpg-mini-close {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(22, 36, 59, 0.1);
+  color: #16243b;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rpg-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rpg-badge-row .rpg-role-badge {
+  margin-bottom: 0;
+}
+
+.rpg-speaking-wave {
+  font-size: 14px;
+  animation: wavePulse 0.7s infinite alternate;
+}
+
+@keyframes wavePulse {
+  from { opacity: 0.45; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1.18); }
+}
+
+.read-aloud-btn {
+  position: absolute;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.read-aloud-btn:active {
+  transform: scale(0.94);
+}
+
+.modal-read-pos {
+  top: 12px;
+  right: 48px;
+}
+
+.card-read-pos {
+  top: 10px;
+  right: 46px;
+}
+
+.toast-read-pos {
+  top: 10px;
+  right: 12px;
+}
+
+/* ============================================================================
+   INTERACTIVE PROPS HUD: Bilingual Magic Globe Card & 8s Track Sprint Bar
+   ============================================================================ */
+
+.bilingual-card {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 48;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 2px solid #38bdf8;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 12px 30px rgba(37, 99, 235, 0.25);
+  animation: starPop 0.3s ease;
+}
+
+.bilingual-emoji {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.bilingual-en {
+  font-size: 16px;
+  font-weight: 900;
+  color: #1e3a8a;
+}
+
+.bilingual-zh {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0284c7;
+}
+
+.sprint-timer-bar {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 49;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 0 10px 24px rgba(22, 163, 74, 0.38);
+  border: 2px solid #fef08a;
+}
+
+body.photo-mode #bilingual-card,
+body.photo-mode #sprint-timer-bar {
+  display: none !important;
+}
+
+/* ============================================================================
+   FLAG-RAISING CEREMONY SOLEMN PROGRESS BAR
+   ============================================================================ */
+
+.ceremony-bar {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 46;
+  width: min(92vw, 460px);
+  padding: 9px 14px;
+  border-left: 4px solid #dc2626;
+}
+
+.ceremony-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ceremony-status-text {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #991b1b;
+}
+
+.ceremony-cam-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(185, 28, 28, 0.3);
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ceremony-cam-btn.active {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.ceremony-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+
+.ceremony-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #dc2626, #f59e0b);
+  transition: width 0.2s linear;
+}
+
+body.photo-mode #ceremony-bar {
+  display: none !important;
+}

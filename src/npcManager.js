@@ -539,6 +539,14 @@ export class CampusNPCManager {
       root.add(labelSprite);
     }
 
+    // Invisible generous touch hitbox capsule so mobile fingers easily tap any NPC
+    const hitbox = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.45, 1.65, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitbox.position.y = 0.85;
+    root.add(hitbox);
+
     // Dynamic floating speech bubble sprite
     const bubbleSprite = createSpeechBubbleSprite();
     bubbleSprite.position.set(0, charH + (tag ? 0.78 : 0.48), 0);
@@ -549,6 +557,9 @@ export class CampusNPCManager {
       role,
       tag: tag || null,
       grade: grade || null,
+      subject: null,
+      dialoguePaused: false,
+      dialogueLookTarget: new THREE.Vector3(),
       displayTitle: tag ? tag : `Grade ${grade} ${genderLabel}`,
       roleLabel: tag ? (role === 'npc_principal' ? '校園管理層' : '教職員') : `小${['一', '二', '三', '四', '五', '六'][grade - 1]}學生`,
       activityDesc: '校園自由活動中',
@@ -602,17 +613,24 @@ export class CampusNPCManager {
       scale: 1.0,
     });
 
-    // 4 Teachers on desktop, 2 Teachers on mobile (1 Principal + 2 Teachers + 12 Students = 15 real GLB NPCs!)
+    // 4 Teachers on desktop, 2 Teachers on mobile (each with a distinct subject persona!)
+    const teacherSpecs = [
+      { tag: '中文老師', subject: 'chinese' },
+      { tag: '英文老師', subject: 'english' },
+      { tag: '數學老師', subject: 'math' },
+      { tag: '體育老師', subject: 'pe' },
+    ];
     const teacherCount = this.isMobile ? 2 : 4;
     for (let i = 0; i < teacherCount; i++) {
-      this.teachers.push(
-        this._spawnCharacter({
-          id: 1 + i,
-          role: 'npc_teacher',
-          tag: '老師',
-          scale: 0.98 + (i % 2) * 0.04,
-        })
-      );
+      const spec = teacherSpecs[i];
+      const t = this._spawnCharacter({
+        id: 1 + i,
+        role: 'npc_teacher',
+        tag: spec.tag,
+        scale: 0.98 + (i % 2) * 0.04,
+      });
+      t.subject = spec.subject;
+      this.teachers.push(t);
     }
 
     // Active Students: 58 on desktop, 12 on mobile (15 total rigged GLB NPCs -> smooth 60fps & real characters!)
@@ -701,6 +719,61 @@ export class CampusNPCManager {
         s.currentNodeId = r[startIdx];
         s.targetNodeId = r[s.routeIdx];
         s.activityDesc = '正步入校園並沿斜大樓梯前往一樓課室';
+      }
+    }
+
+    // =========================================================================
+    // PERIOD 1.5: ASSEMBLY (08:05 全校足球場升旗禮 — Solemn 6-Grade Formation!)
+    // =========================================================================
+    else if (periodId === 'ASSEMBLY') {
+      // Principal standing solemnly in front of formation facing West (-X) toward the 3 flagpoles
+      place(this.principal, 25.2, 0, 17.0, -Math.PI / 2);
+      this.principal.state = 'STATE_QUEUE';
+      this.principal.lookTarget.set(22.8, 1.5, 17.0);
+      this.principal.activityDesc = '正於東南足球場主持全校升旗禮';
+
+      // Teachers standing along front/sides of formation
+      const tCoords = [
+        [26.2, 11.0],
+        [26.2, 23.0],
+        [30.5, 9.0],
+        [30.5, 25.0],
+      ];
+      this.teachers.forEach((t, idx) => {
+        const c = tCoords[idx % tCoords.length];
+        if (!place(t, c[0], 0, c[1], -Math.PI / 2)) return;
+        t.state = 'STATE_QUEUE';
+        t.lookTarget.set(22.8, 1.5, 17.0);
+        t.activityDesc = '正於足球場陪同同學肅立參與升旗禮';
+      });
+
+      // 2 Student Flag Bearers standing beside the flagpole platform
+      if (this.students[0]) {
+        place(this.students[0], 23.8, 0, 15.6, -Math.PI / 2);
+        this.students[0].state = 'STATE_QUEUE';
+        this.students[0].lookTarget.set(22.8, 2.0, 17.0);
+        this.students[0].activityDesc = '升旗手：正於升旗台旁肅立升旗';
+      }
+      if (this.students[1]) {
+        place(this.students[1], 23.8, 0, 18.4, -Math.PI / 2);
+        this.students[1].state = 'STATE_QUEUE';
+        this.students[1].lookTarget.set(22.8, 2.0, 17.0);
+        this.students[1].activityDesc = '升旗手：正於升旗台旁肅立升旗';
+      }
+
+      // All remaining active .glb students neatly aligned in Grade 1-6 front rows (1.1m spacing)
+      const activePool = Math.min(this.students.length, this.isMobile ? 12 : 38);
+      for (let i = 2; i < activePool; i++) {
+        const s = this.students[i];
+        const idx = i - 2;
+        const col = idx % 6; // Grade 1..6 columns
+        const row = Math.floor(idx / 6);
+        const x = 28.4 + row * 1.1;
+        const z = 10.5 + col * 2.6 + (row % 2 === 0 ? -0.45 : 0.45);
+        if (!place(s, x, 0, z, -Math.PI / 2)) continue;
+        s.state = 'STATE_QUEUE';
+        s.lookTarget.set(22.8, 2.5, 17.0);
+        s.activityDesc = '正於東南足球場肅立參與全校升旗禮';
       }
     }
 
@@ -1186,22 +1259,28 @@ export class CampusNPCManager {
   }
 
   /** Raycast helper for Click-to-Inspect NPC Mini Status Card */
-  pickNPC(raycaster) {
+  pickNPCRecord(raycaster) {
     if (!this.userVisible) return null;
     const hits = raycaster.intersectObjects(this.group.children, true);
     for (const h of hits) {
       const npc = h.object?.userData?.npcRef;
       if (npc && npc.active && npc.root.visible) {
-        const floorLabel = npc.root.position.y >= 3.2 ? '一樓 1/F' : '地下 G/F';
-        return {
-          title: npc.displayTitle,
-          roleLabel: npc.roleLabel,
-          activityDesc: npc.activityDesc,
-          floorLabel,
-        };
+        return npc;
       }
     }
     return null;
+  }
+
+  pickNPC(raycaster) {
+    const npc = this.pickNPCRecord(raycaster);
+    if (!npc) return null;
+    const floorLabel = npc.root.position.y >= 3.2 ? '一樓 1/F' : '地下 G/F';
+    return {
+      title: npc.displayTitle,
+      roleLabel: npc.roleLabel,
+      activityDesc: npc.activityDesc,
+      floorLabel,
+    };
   }
 
   _setNPCAnim(npc, name) {
@@ -1277,6 +1356,15 @@ export class CampusNPCManager {
       }
 
       if (npc.slowdownTimer > 0) npc.slowdownTimer -= dt;
+
+      // ---- RPG Face-to-Face Dialogue Pause (smoothly turn toward player & stand idle) ----
+      if (npc.dialoguePaused) {
+        this._turnToward(npc, npc.dialogueLookTarget.x, npc.dialogueLookTarget.z, dt);
+        this._setNPCAnim(npc, 'idle');
+        if (npc.mixer) npc.mixer.update(dt);
+        if (npc.bubbleSprite) npc.bubbleSprite.visible = false;
+        continue;
+      }
 
       // ---- Principal interactive player greeting within 4m (personalized with kid's name!) ----
       if (npc === this.principal && playerPos && pos.distanceTo(playerPos) <= 4.0) {
@@ -1565,26 +1653,28 @@ export class CampusNPCManager {
   }
 
   /**
-   * Phase 4: Smart Rain-Shelter Behavior
-   * - When weather === 'RAIN', outdoor students (SE soccer pitch / South gate plaza) run to nearest
-   *   covered corridor or atrium shelter with Cantonese rain speech bubbles.
-   * - Switching back to SUNNY / SUNSET restores normal schedule period activities!
+   * Phase 4 & 5: Smart Weather & Season Reactions
+   * - RAIN / STORM: outdoor students briskly run for covered corridors with rain/storm bubbles
+   * - RAINBOW / SNOW: nearby students admire the rainbow or snow with Cantonese reactions
+   * - Switching back from RAIN/STORM restores normal schedule period activities!
    */
   setWeather(weatherId) {
     const prev = this.currentWeather || 'SUNNY';
     this.currentWeather = weatherId;
 
-    if (weatherId === 'RAIN') {
+    const isSheltering = weatherId === 'RAIN' || weatherId === 'STORM';
+    const wasSheltering = prev === 'RAIN' || prev === 'STORM';
+
+    if (isSheltering) {
       const shelterRoutes = [
         ['gf_spine_s', 'gf_spine_mid', 'gf_lobby'],
         ['gf_spine_mid', 'gf_spine_n', 'gf_atrium_w'],
         ['gf_lobby', 'gf_spine_s', 'gf_spine_mid'],
       ];
-      const rainQuotes = [
-        '落雨啦！快啲去有蓋走廊避雨！',
-        '好彩有有蓋走廊！',
-        '嘩落微雨呀，入去避雨先！',
-      ];
+      const quotes =
+        weatherId === 'STORM'
+          ? ['行雷閃電呀！入室內先！', '好大聲雷聲呀，快啲去有蓋走廊！', '行雷閃電呀！入室內先！']
+          : ['落雨啦！快啲去有蓋走廊避雨！', '好彩有有蓋走廊！', '嘩落微雨呀，入去避雨先！'];
       let quoteCount = 0;
 
       for (let i = 0; i < this.students.length; i++) {
@@ -1596,22 +1686,74 @@ export class CampusNPCManager {
         if (isOutdoorGF) {
           const r = shelterRoutes[i % shelterRoutes.length];
           s.state = 'STATE_PATROL';
-          s.speed = 2.65; // Brisk run to shelter!
+          s.speed = weatherId === 'STORM' ? 2.9 : 2.65;
           s.route = r;
           s.routeIdx = 0;
           s.currentNodeId = r[0];
           s.targetNodeId = r[0];
           s.pauseTimer = 0;
-          s.activityDesc = '落微雨，正快步跑往有蓋走廊避雨';
+          s.activityDesc =
+            weatherId === 'STORM' ? '行雷閃電，正快步跑進有蓋走廊避雨' : '落微雨，正快步跑往有蓋走廊避雨';
           if (quoteCount < 4) {
-            this._say(s, rainQuotes[quoteCount % rainQuotes.length], 5.0);
+            this._say(s, quotes[quoteCount % quotes.length], 5.2);
             quoteCount += 1;
           }
         }
       }
-    } else if (prev === 'RAIN') {
-      // Restore normal outdoor play & schedule activities once rain stops
-      this.setSchedulePeriod(this.currentPeriod);
+    } else {
+      if (wasSheltering) {
+        this.setSchedulePeriod(this.currentPeriod);
+      }
+      if (weatherId === 'RAINBOW' || weatherId === 'SNOW') {
+        const line =
+          weatherId === 'RAINBOW' ? '嘩！天空有彩虹呀！' : '冬天落雪好靚呀！記得著多件衫！';
+        let shown = 0;
+        for (const s of this.students) {
+          if (!s || !s.active || !s.root.visible) continue;
+          if (shown < 3) {
+            this._say(s, line, 5.0);
+            shown += 1;
+          }
+        }
+      }
+    }
+  }
+
+  disperseFromAssembly() {
+    const returnRoutes = [
+      ['gf_track_w', 'gf_spine_mid', 'gf_spine_s', 'gf_lobby', 'gf_stair_bot', 'f1_stair_top', 'f1_lobby'],
+      ['gf_track_s', 'gf_track_w', 'gf_spine_mid', 'gf_spine_s', 'gf_lobby', 'gf_stair_bot', 'f1_stair_top'],
+    ];
+    for (let i = 0; i < this.students.length; i++) {
+      const s = this.students[i];
+      if (!s || !s.active) continue;
+      const r = returnRoutes[i % returnRoutes.length];
+      s.state = 'STATE_PATROL';
+      s.speed = 1.65;
+      s.route = r;
+      s.routeIdx = 0;
+      s.currentNodeId = r[0];
+      s.targetNodeId = r[0];
+      s.pauseTimer = (i % 4) * 0.25;
+      s.activityDesc = '升旗禮成，正有序返回一樓課室上課';
+    }
+  }
+
+  setSeason(seasonId) {
+    const seasonLines = {
+      SPRING: '春天啲花開得好靚呀！',
+      AUTUMN: '秋天吹風好舒服呀！',
+      WINTER: '冬天好清涼呀！記得著多件衫！',
+    };
+    const line = seasonLines[seasonId];
+    if (!line) return;
+    let shown = 0;
+    for (const s of this.students) {
+      if (!s || !s.active || !s.root.visible) continue;
+      if (shown < 2) {
+        this._say(s, line, 4.8);
+        shown += 1;
+      }
     }
   }
 }

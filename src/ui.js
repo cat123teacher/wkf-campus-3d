@@ -20,6 +20,10 @@ export class CampusUI {
     elevatorSystem,
     questManager,
     miniGames,
+    npcDialogue,
+    voiceManager,
+    interactiveProps,
+    flagCeremony,
   }) {
     this.scene = scene;
     this.camera = camera;
@@ -34,6 +38,10 @@ export class CampusUI {
     this.elevatorSystem = elevatorSystem;
     this.questManager = questManager;
     this.miniGames = miniGames;
+    this.npcDialogue = npcDialogue;
+    this.voice = voiceManager;
+    this.interactiveProps = interactiveProps;
+    this.flagCeremony = flagCeremony;
 
     this.hotspotMeshes = [];
     this.activeHotspotId = null;
@@ -302,6 +310,7 @@ export class CampusUI {
     }
 
     const applyAndClose = async () => {
+      this.voice?.unlock();
       const playerName = (nameInput?.value || '').trim();
       try {
         localStorage.setItem(
@@ -451,8 +460,23 @@ export class CampusUI {
 
   _bindInfoCard() {
     document.getElementById('info-card-close').addEventListener('click', () => {
+      this.voice?.stop();
       this.infoCardEl.classList.add('hidden');
       this.dismissedHotspotId = this.activeHotspotId;
+    });
+
+    document.getElementById('btn-info-read')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const title = this.infoTitleEl?.textContent || '';
+      const desc = this.infoDescEl?.textContent || '';
+      this.voice?.speak(`${title}。${desc}`, 'narrator', true);
+    });
+
+    document.getElementById('btn-toast-read')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const t = document.getElementById('discovery-toast-title')?.textContent || '';
+      const d = document.getElementById('discovery-toast-desc')?.textContent || '';
+      this.voice?.speak(`${t}。${d}`, 'narrator', true);
     });
 
     this.hotspotPillEl.addEventListener('click', () => {
@@ -598,15 +622,24 @@ export class CampusUI {
 
     if (this.gameState) {
       let bestInteract = null;
+      const ceremonyCandidate = this.flagCeremony?.getInteractCandidate(p);
       const elevCandidate = this.elevatorSystem?.getInteractCandidate(p);
       const miniCandidate = this.miniGames?.getInteractCandidate(p);
       const questCandidate = this.questManager?.getInteractCandidate(p);
-      if (elevCandidate) {
+      const propCandidate = this.interactiveProps?.getInteractCandidate(p);
+      const talkCandidate = this.npcDialogue?.getInteractCandidate(p);
+      if (ceremonyCandidate) {
+        bestInteract = ceremonyCandidate;
+      } else if (elevCandidate) {
         bestInteract = elevCandidate;
       } else if (miniCandidate) {
         bestInteract = miniCandidate;
       } else if (questCandidate) {
         bestInteract = questCandidate;
+      } else if (propCandidate) {
+        bestInteract = propCandidate;
+      } else if (talkCandidate) {
+        bestInteract = talkCandidate;
       } else if (!this.player.isSitting) {
         const seat = this.player.getNearestSeat(2.5);
         if (seat) {
