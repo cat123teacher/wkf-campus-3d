@@ -649,7 +649,8 @@ export class CampusNPCManager {
     this.isMobile = isMobileDevice();
     await Promise.all(Object.keys(NPC_GLB_CONFIG).map((k) => this._loadRoleTemplate(k)));
 
-    // Expose lightweight cached GLB cloning for Traffic Warden & Classroom Teachers (ZERO extra downloads!)
+    // Expose cached GLB template & cloning for Seated Student Baker, Traffic Warden & Classroom Teachers
+    this.getRoleTemplate = (roleKey) => this._templates.get(roleKey) || null;
     this.cloneCachedRole = (roleKey, scale = 1.0) => {
       const tpl = this._templates.get(roleKey);
       if (!tpl) return null;

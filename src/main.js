@@ -190,6 +190,7 @@ async function bootstrap() {
   const npcManager = new CampusNPCManager(scene);
   await npcManager.init();
   classroomsSystem?.attachCachedTeacherGLBs?.(npcManager);
+  classroomsSystem?.attachRealSeatedStudents?.(npcManager);
   if (savedProfile.name) npcManager.setPlayerName(savedProfile.name);
 
   // Phase 4 & 5: Realistic Road Traffic Fleet (Private Cars, Red Taxi & School Buses) + 10-Weather / 4-Season Ecosystem
@@ -502,7 +503,7 @@ async function bootstrap() {
     interactiveProps.update(dt, elapsed, playerController.playerGroup.position);
     flagCeremony.update(dt, elapsed);
     miniMap.update(performance.now());
-    classroomsSystem?.update(playerController.playerGroup.position, elapsed);
+    classroomsSystem?.update(playerController.playerGroup.position, elapsed, camera);
     npcManager.update(dt, elapsed, camera, playerController.playerGroup.position, playerController.cameraMode);
     ui.update(elapsed);
 

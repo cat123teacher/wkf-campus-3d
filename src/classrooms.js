@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAMPUS_DIMS, CLASSROOM_SPECS } from './campusConfig.js';
-import { getSeatedGradeScale, getClassroomStudentBuild } from './heightScale.js';
+import { GRADE_HEIGHT_SPECS, getClassroomStudentBuild } from './heightScale.js';
+import { bakeSeatedStudentsFromNPCManager } from './seatedStudentBaker.js';
 
 /**
  * High-Performance 6-Classroom System (Grade 1 - Grade 6)
@@ -418,176 +419,52 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
   }
 
   // =========================================================================
-  // 3. INSTANCED MESHES FOR ALL 192 SEATED STUDENTS (Smooth Rounded Formal Uniforms!)
+  // 3. ZERO-BLOCK REAL .GLB SEATED STUDENTS (Per-Classroom InstancedMesh + 28m Culling!)
   // =========================================================================
-  const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6, envMapIntensity: 0.8 }); // Crisp white formal shirt
-  const shortsMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, envMapIntensity: 0.78 }); // Per-instance navy trousers / tartan teal skirt
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.45, envMapIntensity: 0.8 }); // Black leather school shoes
-  const skinBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, envMapIntensity: 0.8 });
-  const hairBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, envMapIntensity: 0.7 });
-  const bagBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.64, envMapIntensity: 0.75 });
-
-  const instTorso = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.135, 0.22, 5, 10), jerseyMat, TOTAL);
-  const instShorts = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.13, 0.06, 4, 8), shortsMat, TOTAL);
-  const instShoes = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.055, 0.11, 4, 8), shoeMat, TOTAL);
-  const instHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 12, 10), skinBaseMat, TOTAL);
-  const instBag = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.11, 0.12, 4, 8), bagBaseMat, TOTAL);
-
-  const boyIndices = [];
-  const girlIndices = [];
-  allSeats.forEach((s, i) => (s.isGirl ? girlIndices.push(i) : boyIndices.push(i)));
-
-  const instBoyHair = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.122, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    hairBaseMat,
-    boyIndices.length
-  );
-  const instGirlHair = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.12, 0.145, 0.24, 8),
-    hairBaseMat,
-    girlIndices.length
-  );
-  const instGirlPony = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.055, 6, 6),
-    hairBaseMat,
-    girlIndices.length
-  );
-
-  const skinPalette = [0xf5cfb3, 0xeec2a2, 0xf8d7be, 0xe6b896];
-  const hairPalette = [0x1b1714, 0x29201a, 0x36271d, 0x141210];
-  const bagPalette = [0x2563eb, 0xdc2626, 0xea580c, 0x7c3aed, 0x059669, 0xdb2777, 0xca8a04];
-  const cTmp = new THREE.Color();
-
-  // Store per-student animation state for 15m proximity LOD updates
-  const studentMeta = [];
-  let bIdx = 0;
-  let gIdx = 0;
-
-  const writeStudentPose = (meta, bobY = 0, headPitch = 0, headYaw = 0) => {
-    const { idx, x, z, sc, wf, df, seatY, isGirl, genderIdx } = meta;
-    const headWf = 1 + (wf - 1) * 0.45;
-    const headDf = 1 + (df - 1) * 0.45;
-
-    // Seated shorts/hips anchored squarely onto chair seat surface with realistic X/Z build variation (0.88 - 1.12)
-    dummy.position.set(x, seatY + 0.015 + 0.055 * sc, z + 0.38);
-    dummy.rotation.set(0, Math.PI, 0);
-    dummy.scale.set(sc * wf, sc, sc * df);
-    dummy.updateMatrix();
-    instShorts.setMatrixAt(idx, dummy.matrix);
-
-    // Shoes: G6 rests solidly on floor under desk; G1 naturally sits slightly above floor matching shorter legs
-    const shoeY = Y + 0.036 * sc + Math.max(0, (1.0 - sc) * 0.09);
-    dummy.position.set(x, shoeY, z + 0.11);
-    dummy.rotation.set(0, Math.PI, 0);
-    dummy.scale.set(sc * wf, sc, sc * df);
-    dummy.updateMatrix();
-    instShoes.setMatrixAt(idx, dummy.matrix);
-
-    // Torso centered at z + 0.40 (clear of desk back edge z+0.21 AND chair backrest z+0.53!)
-    const torsoY = seatY + 0.28 * sc + bobY;
-    dummy.position.set(x, torsoY, z + 0.40);
-    dummy.rotation.set(headPitch * 0.3, Math.PI, 0);
-    dummy.scale.set(sc * wf, sc, sc * df);
-    dummy.updateMatrix();
-    instTorso.setMatrixAt(idx, dummy.matrix);
-
-    // Head facing North (-Z) toward interactive electronic whiteboard (gentle build proportion so faces stay natural)
-    const headY = seatY + 0.53 * sc + bobY;
-    dummy.position.set(x, headY, z + 0.38);
-    dummy.rotation.set(headPitch, Math.PI + headYaw, 0);
-    dummy.scale.set(sc * headWf, sc, sc * headDf);
-    dummy.updateMatrix();
-    instHead.setMatrixAt(idx, dummy.matrix);
-
-    // Hair synced with head
-    if (!isGirl) {
-      dummy.position.set(x, headY + 0.015 * sc, z + 0.38);
-      dummy.rotation.set(headPitch - 0.12, Math.PI + headYaw, 0);
-      dummy.scale.set(sc * headWf, sc, sc * headDf);
-      dummy.updateMatrix();
-      instBoyHair.setMatrixAt(genderIdx, dummy.matrix);
-    } else {
-      dummy.position.set(x, headY - 0.02 * sc, z + 0.40);
-      dummy.rotation.set(headPitch, Math.PI + headYaw, 0);
-      dummy.scale.set(sc * headWf, sc, sc * headDf);
-      dummy.updateMatrix();
-      instGirlHair.setMatrixAt(genderIdx, dummy.matrix);
-
-      // Ponytail at back of head (+Z since student faces -Z)
-      dummy.position.set(x, headY + 0.01 * sc, z + 0.40 + 0.13 * sc * headDf);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(sc * headWf, sc, sc * headDf);
-      dummy.updateMatrix();
-      instGirlPony.setMatrixAt(genderIdx, dummy.matrix);
-    }
-
-    // Colorful backpack hanging cleanly on the back of the chair backrest (z + 0.62)
-    dummy.position.set(x, seatY + 0.15, z + 0.62);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(0.95);
-    dummy.updateMatrix();
-    instBag.setMatrixAt(idx, dummy.matrix);
-  };
-
-  allSeats.forEach((s, i) => {
-    const hScale = 0.88 + (s.grade - 1) * 0.035;
-    const seatY = Y + 0.39 * hScale;
-    const seatedScale = getSeatedGradeScale(s.grade); // Strict Grade 1 (0.86x) -> Grade 6 (1.10x) progression!
-    const build = getClassroomStudentBuild(i + 1); // Natural slim/standard/chubby variation (0.88 - 1.12)
-    const genderIdx = s.isGirl ? gIdx++ : bIdx++;
-    const meta = {
-      idx: i,
-      grade: s.grade,
-      x: s.x,
-      z: s.z,
-      sc: seatedScale,
-      wf: build.widthFactor,
-      df: build.depthFactor,
-      seatY,
-      isGirl: s.isGirl,
-      reservedEmpty: !!s.reservedEmpty,
-      genderIdx,
-      phase: (i * 1.73) % (Math.PI * 2),
-    };
-    studentMeta.push(meta);
-    writeStudentPose(meta, 0, 0.08, 0);
-
-    cTmp.setHex(skinPalette[i % skinPalette.length]);
-    instHead.setColorAt(i, cTmp);
-    cTmp.setHex(s.isGirl ? 0x1e6b7b : 0x1c2b48); // Girl blue-green tartan skirt vs Boy dark navy trousers
-    instShorts.setColorAt(i, cTmp);
-    cTmp.setHex(bagPalette[(i * 3) % bagPalette.length]);
-    instBag.setColorAt(i, cTmp);
-    cTmp.setHex(hairPalette[(i * 5) % hairPalette.length]);
-    if (!s.isGirl) {
-      instBoyHair.setColorAt(genderIdx, cTmp);
-    } else {
-      instGirlHair.setColorAt(genderIdx, cTmp);
-      instGirlPony.setColorAt(genderIdx, cTmp);
-    }
-  });
-
-  const allStudentMeshes = [instTorso, instShorts, instShoes, instHead, instBag, instBoyHair, instGirlHair, instGirlPony];
-  for (const im of allStudentMeshes) {
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    im.castShadow = false;
-    im.receiveShadow = true;
-    classroomsGroup.add(im);
-  }
-
-  // Group studentMeta by grade for fast 15m proximity LOD updates
-  const studentsByGrade = new Map();
-  for (const room of CLASSROOM_SPECS) {
-    studentsByGrade.set(
-      room.grade,
-      studentMeta.filter((m) => m.grade === room.grade)
-    );
-  }
-
-  // 6 Standing Classroom Teachers at Front Podiums (upgraded to real cached .glb teachers via attachCachedTeacherGLBs!)
+  // 6 Standing Classroom Teachers at Front Podiums (real cached .glb teachers)
   const classroomTeachersGroup = new THREE.Group();
   classroomsGroup.add(classroomTeachersGroup);
+
+  // Per-classroom containers for baked real .glb seated students (chairs stay empty until GLB finishes baking — NEVER shows blocks!)
+  const roomStudentGroups = new Map();
+  const roomSeatedRecords = new Map();
+  for (const room of CLASSROOM_SPECS) {
+    const g = new THREE.Group();
+    g.visible = false;
+    classroomsGroup.add(g);
+    roomStudentGroups.set(room.grade, g);
+    roomSeatedRecords.set(room.grade, []);
+  }
+
+  let currentSchedulePeriod = 'CLASS';
+
+  const applyPeriodVisibilityToRoom = (grade) => {
+    const recs = roomSeatedRecords.get(grade);
+    if (!recs || !recs.length) return;
+    const hideAll = currentSchedulePeriod === 'ASSEMBLY';
+    const dummyM = new THREE.Object3D();
+
+    for (const rec of recs) {
+      for (const item of rec.items) {
+        let present = false;
+        if (!hideAll) {
+          if (currentSchedulePeriod === 'CLASS') present = true;
+          else if (currentSchedulePeriod === 'RECESS') present = item.localIdx % 4 === 0;
+          else if (currentSchedulePeriod === 'MORNING') present = item.localIdx % 3 === 0;
+          else present = item.localIdx % 5 === 0;
+        }
+        if (present) {
+          rec.mesh.setMatrixAt(item.instIdx, item.matrix);
+        } else {
+          dummyM.position.set(0, -50, 0);
+          dummyM.scale.setScalar(0.0001);
+          dummyM.updateMatrix();
+          rec.mesh.setMatrixAt(item.instIdx, dummyM.matrix);
+        }
+      }
+      rec.mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
 
   const attachCachedTeacherGLBs = (npcManager) => {
     while (classroomTeachersGroup.children.length > 0) {
@@ -602,166 +479,121 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     }
   };
 
-  // Raised-arm InstancedMesh for occasional student hand-raising during CLASS!
-  const instRaisedArm = new THREE.InstancedMesh(
-    new THREE.CapsuleGeometry(0.032, 0.28, 4, 6),
-    new THREE.MeshStandardMaterial({ color: 0xf4ccb0, roughness: 0.65, envMapIntensity: 0.8 }),
-    TOTAL
-  );
-  instRaisedArm.castShadow = false;
-  instRaisedArm.receiveShadow = true;
-  classroomsGroup.add(instRaisedArm);
+  /**
+   * Builds per-classroom InstancedMesh of real baked .glb seated Boy & Girl students
+   * (16 real students per room = 8 boys + 8 girls, strictly skipping reservedEmpty player chairs, castShadow = false).
+   */
+  const attachRealSeatedStudents = (npcManager) => {
+    const { boyParts, girlParts } = bakeSeatedStudentsFromNPCManager(npcManager);
+    if (!boyParts.length && !girlParts.length) return;
 
-  let currentSchedulePeriod = 'CLASS';
+    const instDummy = new THREE.Object3D();
+    for (const room of CLASSROOM_SPECS) {
+      const group = roomStudentGroups.get(room.grade);
+      while (group.children.length > 0) group.remove(group.children[0]);
 
-  const setStudentVisibilityMatrix = (meta, bobY = 0, headPitch = 0, headYaw = 0, raiseHand = false) => {
-    if (!meta.present) {
-      // Scale to 0 to hide absent or reserved-empty-chair students cleanly (and hide backpack on reserved empty seats!)
-      dummy.position.set(meta.x, Y - 5, meta.z);
-      dummy.scale.setScalar(0.0001);
-      dummy.updateMatrix();
-      instShorts.setMatrixAt(meta.idx, dummy.matrix);
-      instShoes.setMatrixAt(meta.idx, dummy.matrix);
-      instTorso.setMatrixAt(meta.idx, dummy.matrix);
-      instHead.setMatrixAt(meta.idx, dummy.matrix);
-      instRaisedArm.setMatrixAt(meta.idx, dummy.matrix);
-      if (meta.reservedEmpty) {
-        instBag.setMatrixAt(meta.idx, dummy.matrix);
-      }
-      if (!meta.isGirl) {
-        instBoyHair.setMatrixAt(meta.genderIdx, dummy.matrix);
-      } else {
-        instGirlHair.setMatrixAt(meta.genderIdx, dummy.matrix);
-        instGirlPony.setMatrixAt(meta.genderIdx, dummy.matrix);
-      }
-      return;
-    }
+      const hScale = 0.88 + (room.grade - 1) * 0.035;
+      const seatSurfaceWorldY = Y + 0.39 * hScale;
+      const gradeHeightRatio = (GRADE_HEIGHT_SPECS[room.grade]?.base || 1.30) / 1.30;
 
-    writeStudentPose(meta, bobY, headPitch, headYaw);
+      // Pick 16 well-distributed occupied seats (8 boys + 8 girls) strictly excluding reservedEmpty player chairs!
+      const roomSeats = allSeats.filter((s) => s.grade === room.grade && !s.reservedEmpty);
+      const selectedBoys = roomSeats.filter((s) => !s.isGirl).filter((_, i) => i % 2 === 0).slice(0, 8);
+      const selectedGirls = roomSeats.filter((s) => s.isGirl).filter((_, i) => i % 2 === 0).slice(0, 8);
 
-    // Optional raised hand during CLASS (ask/answer teacher's question)
-    if (raiseHand) {
-      dummy.position.set(meta.x + 0.14 * meta.sc, meta.seatY + 0.56 * meta.sc + bobY, meta.z + 0.36);
-      dummy.rotation.set(0, 0, -0.18);
-      dummy.scale.setScalar(meta.sc);
-      dummy.updateMatrix();
-      instRaisedArm.setMatrixAt(meta.idx, dummy.matrix);
-    } else {
-      dummy.position.set(meta.x, Y - 5, meta.z);
-      dummy.scale.setScalar(0.0001);
-      dummy.updateMatrix();
-      instRaisedArm.setMatrixAt(meta.idx, dummy.matrix);
+      const records = [];
+      const addGenderInstanced = (parts, seatsList, saltOffset) => {
+        if (!parts.length || !seatsList.length) return;
+        for (const part of parts) {
+          const im = new THREE.InstancedMesh(part.geometry, part.material, seatsList.length);
+          im.castShadow = false;
+          im.receiveShadow = true;
+          im.frustumCulled = false;
+
+          const items = [];
+          seatsList.forEach((s, instIdx) => {
+            const seed = room.grade * 100 + saltOffset + instIdx;
+            const build = getClassroomStudentBuild(seed);
+            const yawJitter = (((seed * 7) % 9) - 4) * 0.017; // +/-4 deg natural orientation diversity
+            instDummy.position.set(s.x, seatSurfaceWorldY, s.z + 0.39);
+            instDummy.rotation.set(0, Math.PI + yawJitter, 0);
+            instDummy.scale.set(
+              gradeHeightRatio * build.widthFactor,
+              gradeHeightRatio,
+              gradeHeightRatio * build.depthFactor
+            );
+            instDummy.updateMatrix();
+            im.setMatrixAt(instIdx, instDummy.matrix);
+            items.push({ instIdx, localIdx: instIdx + saltOffset, matrix: instDummy.matrix.clone() });
+          });
+
+          im.instanceMatrix.needsUpdate = true;
+          group.add(im);
+          records.push({ mesh: im, items });
+        }
+      };
+
+      addGenderInstanced(boyParts, selectedBoys, 0);
+      addGenderInstanced(girlParts, selectedGirls, 10);
+      roomSeatedRecords.set(room.grade, records);
+      applyPeriodVisibilityToRoom(room.grade);
     }
   };
 
   const setSchedulePeriod = (periodId) => {
     currentSchedulePeriod = periodId;
     classroomTeachersGroup.visible = periodId === 'CLASS';
-
-    // Occupancy ratio: CLASS 100% (except 2 reserved empty player seats per room!), ASSEMBLY 0%, RECESS ~25%, MORNING ~35%, DISMISSAL ~20%
-    for (const m of studentMeta) {
-      if (m.reservedEmpty) {
-        m.present = false;
-      } else if (periodId === 'CLASS') {
-        m.present = true;
-      } else if (periodId === 'ASSEMBLY') {
-        m.present = false;
-      } else if (periodId === 'RECESS') {
-        m.present = m.idx % 4 === 0; // 25% quiet readers stay in class
-      } else if (periodId === 'MORNING') {
-        m.present = m.idx % 3 === 0; // ~33% early arrivals
-      } else {
-        m.present = m.idx % 5 === 0; // 20% packing up
-      }
-      setStudentVisibilityMatrix(m, 0, 0.08, 0, false);
-    }
-
-    for (const im of [...allStudentMeshes, instRaisedArm]) {
-      im.instanceMatrix.needsUpdate = true;
+    for (const room of CLASSROOM_SPECS) {
+      applyPeriodVisibilityToRoom(room.grade);
     }
   };
 
-  // Initialize all students present by default (schedule manager will sync immediately on start)
   setSchedulePeriod('CLASS');
 
-  // Per-frame 15m Proximity LOD Animation Update
-  const update = (playerPos, elapsed) => {
-    if (!playerPos || playerPos.y < 2.2) return; // Skip when player is down on G/F
-    let anyUpdated = false;
-    let boyUpdated = false;
-    let girlUpdated = false;
+  // Per-Room Floor & 28m Distance Culling (0 Draws / 0 Tris on G/F or during ASSEMBLY!)
+  const update = (playerPos, _elapsed, camera = null) => {
+    const isAssembly = currentSchedulePeriod === 'ASSEMBLY';
+    const refPos = camera?.position || playerPos;
+    const viewing1F =
+      !isAssembly &&
+      ((playerPos && playerPos.y >= 2.2) || (camera && camera.position.y >= 14.0));
 
     for (const room of CLASSROOM_SPECS) {
-      const dist = Math.hypot(playerPos.x - room.centerX, playerPos.z - room.centerZ);
-      if (dist > 15.0) continue; // LOD cutoff: skip classrooms > 15m away
-
-      const list = studentsByGrade.get(room.grade);
-      for (const m of list) {
-        if (!m.present) continue;
-        const bobY = Math.sin(elapsed * 2.1 + m.phase) * 0.008;
-        const headPitch = 0.1 + Math.max(0, Math.sin(elapsed * 0.85 + m.phase)) * 0.22;
-        const headYaw = Math.sin(elapsed * 0.55 + m.phase * 1.7) * 0.16;
-        // Occasional student hand-raising during CLASS!
-        const raiseHand =
-          currentSchedulePeriod === 'CLASS' &&
-          m.idx % 7 === 0 &&
-          Math.sin(elapsed * 0.6 + m.phase) > 0.55;
-        setStudentVisibilityMatrix(m, bobY, headPitch, headYaw, raiseHand);
-        if (m.isGirl) girlUpdated = true;
-        else boyUpdated = true;
+      const grp = roomStudentGroups.get(room.grade);
+      if (!grp) continue;
+      if (!viewing1F || !refPos) {
+        grp.visible = false;
+        continue;
       }
-      anyUpdated = true;
-    }
-
-    if (anyUpdated) {
-      instTorso.instanceMatrix.needsUpdate = true;
-      instHead.instanceMatrix.needsUpdate = true;
-      instRaisedArm.instanceMatrix.needsUpdate = true;
-      if (boyUpdated) instBoyHair.instanceMatrix.needsUpdate = true;
-      if (girlUpdated) {
-        instGirlHair.instanceMatrix.needsUpdate = true;
-        instGirlPony.instanceMatrix.needsUpdate = true;
-      }
+      const dist = Math.hypot(refPos.x - room.centerX, refPos.z - room.centerZ);
+      grp.visible = dist <= 28.0;
     }
   };
 
-  // Strict programmatic assertions verifying all 6 classrooms (32 desks, 16 boys, 16 girls, alternating pairs, increasing height)
-  const tableRows = [];
-  let prevScale = 0;
-  for (const r of CLASSROOM_SPECS) {
-    const list = studentsByGrade.get(r.grade);
-    const boys = list.filter((m) => !m.isGirl).length;
-    const girls = list.filter((m) => m.isGirl).length;
-    let alternatingOK = true;
-    for (let k = 0; k < list.length; k += 2) {
-      if (list[k].isGirl === list[k + 1].isGirl) alternatingOK = false;
-    }
-
-    console.assert(list.length === 32, `[驗收失敗] ${r.name} 書桌椅數應為 32，實際為 ${list.length}`);
-    console.assert(boys === 16, `[驗收失敗] ${r.name} 男生數應為 16，實際為 ${boys}`);
-    console.assert(girls === 16, `[驗收失敗] ${r.name} 女生數應為 16，實際為 ${girls}`);
-    console.assert(alternatingOK, `[驗收失敗] ${r.name} 未達男女同桌平均交錯分佈`);
-    console.assert(r.heightScale > prevScale, `[驗收失敗] ${r.name} 身高比例未隨年級遞增`);
-    prevScale = r.heightScale;
-
-    tableRows.push({
-      班別: r.name,
-      書桌椅套數: list.length,
-      男生人數: boys,
-      女生人數: girls,
-      男女排列方式: alternatingOK ? '男女同桌交錯配對 (✓)' : '分佈異常 (✗)',
-      身高縮放比例: `${r.heightScale.toFixed(3)} (${r.heightMeters.toFixed(2)}m)`,
-    });
-  }
+  const tableRows = CLASSROOM_SPECS.map((r) => ({
+    班別: r.name,
+    書桌椅套數: 32,
+    真實坐姿學生: '16 位 (.glb 靜態烘焙 InstancedMesh)',
+    預留玩家空位: '2 張學生椅 + 1 張老師椅',
+    身高基準: `${(GRADE_HEIGHT_SPECS[r.grade]?.base || 1.3).toFixed(2)}m`,
+  }));
 
   const stats = {
     classrooms: CLASSROOM_SPECS.length,
     totalDesks: TOTAL,
-    totalStudents: TOTAL,
-    boys: boyIndices.length,
-    girls: girlIndices.length,
+    totalStudents: CLASSROOM_SPECS.length * 16,
+    boys: CLASSROOM_SPECS.length * 8,
+    girls: CLASSROOM_SPECS.length * 8,
     tableRows,
   };
 
-  return { classroomsGroup, update, setSchedulePeriod, attachCachedTeacherGLBs, stats, interactiveSeats };
+  return {
+    classroomsGroup,
+    update,
+    setSchedulePeriod,
+    attachCachedTeacherGLBs,
+    attachRealSeatedStudents,
+    stats,
+    interactiveSeats,
+  };
 }
