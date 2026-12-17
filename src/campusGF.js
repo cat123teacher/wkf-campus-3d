@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAMPUS_DIMS, GRAND_STAIR } from './campusConfig.js';
 import { createArtBannerTexture } from './materials.js';
 import { PROP_PLACEMENTS } from './modelLoader.js';
+import { getContactShadowTexture } from './textures.js';
 
 function makeBox(w, h, d, mat, x, y, z, cast = true, receive = true) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -35,6 +36,19 @@ function createProceduralTrophyCabinet(mats) {
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(3.32, 2.38), mats.clearCurtainGlass);
   glass.position.set(0, 1.38, 0.385);
   g.add(glass);
+  // Lightweight soft contact shadow under every tree canopy (zero dynamic shadow cost!)
+  const treeShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.75 * scale, 14),
+    new THREE.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+    })
+  );
+  treeShadow.rotation.x = -Math.PI / 2;
+  treeShadow.position.y = 0.04;
+  g.add(treeShadow);
+
   return g;
 }
 
@@ -73,6 +87,19 @@ function createProceduralSoccerGoal(mats) {
   const backNet = new THREE.Mesh(new THREE.PlaneGeometry(w, h), netMat);
   backNet.position.set(0, h / 2, -d);
   g.add(backNet);
+  // Lightweight soft contact shadow under every tree canopy (zero dynamic shadow cost!)
+  const treeShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.75 * scale, 14),
+    new THREE.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+    })
+  );
+  treeShadow.rotation.x = -Math.PI / 2;
+  treeShadow.position.y = 0.04;
+  g.add(treeShadow);
+
   return g;
 }
 
@@ -108,6 +135,19 @@ export function createCampusTree(mats, scale = 1.0) {
     crown.receiveShadow = true;
     g.add(crown);
   }
+  // Lightweight soft contact shadow under every tree canopy (zero dynamic shadow cost!)
+  const treeShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.75 * scale, 14),
+    new THREE.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+    })
+  );
+  treeShadow.rotation.x = -Math.PI / 2;
+  treeShadow.position.y = 0.04;
+  g.add(treeShadow);
+
   return g;
 }
 
@@ -934,6 +974,30 @@ export async function buildCampusGF(mats, modelLoader) {
   // Central Spine Lifts L1/L2, Toilets & Stairs Core (X:1.5..9.8, Z:1.5..13.5)
   gfGroup.add(makeBox(8.3, 4.2, 12.0, mats.whiteStucco, 5.65, 2.1, 7.5));
   gfGroup.add(makeBox(0.18, 2.4, 3.0, mats.stainlessSteel, 1.48, 1.25, 5.0, false, false)); // Lift doors L1/L2
+
+  // ArchViz Finishing Micro-Details: Wall Skirting, Wood Louver Accents, School-Purple Trim & Emissive Corridor LEDs
+  const skirtingMat = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.72 });
+  const schoolTrimMat = new THREE.MeshStandardMaterial({ color: 0x4c2a85, roughness: 0.42, metalness: 0.25 });
+  const ledGlowMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+
+  // Warm dark-grey wall skirting along lift core & G/F teaching block corridor
+  gfGroup.add(makeBox(0.08, 0.22, 12.1, skirtingMat, 1.46, 0.11, 7.5, false, false));
+  gfGroup.add(makeBox(51.2, 0.22, 0.08, skirtingMat, 31.5, 0.11, -9.96, false, false));
+
+  // Architectural Wood Louver vertical slats accenting lift core West face
+  for (let lz = 8.2; lz <= 13.0; lz += 0.45) {
+    gfGroup.add(makeBox(0.08, 3.6, 0.12, mats.warmWood, 1.45, 2.05, lz, false, false));
+  }
+  // School-purple architectural cornice trim along 1/F slab edge facing SE pitch
+  gfGroup.add(makeBox(51.6, 0.22, 0.16, schoolTrimMat, 31.5, 4.28, -6.92, false, false));
+
+  // Emissive warm-white LED ceiling light panels along G/F Central Covered Corridor (zero PointLight cost!)
+  for (let cz = -24; cz <= 18; cz += 5.5) {
+    gfGroup.add(makeBox(1.8, 0.04, 0.45, ledGlowMat, -1.8, 4.04, cz, false, false));
+  }
+  for (let cx = 10; cx <= 52; cx += 6.0) {
+    gfGroup.add(makeBox(1.6, 0.04, 0.4, ledGlowMat, cx, 4.04, -8.4, false, false));
+  }
 
   // =========================================================================
   // 6. SUBTROPICAL PERIMETER & LANDSCAPING TREE CLUSTERS
