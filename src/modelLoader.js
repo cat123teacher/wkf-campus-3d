@@ -28,6 +28,20 @@ export const MODEL_CONFIG = {
     yOffset: 0,
     rotationY: 0,
   },
+  student_player_boy_pe_walk: {
+    url: `${BASE}models/student_player_boy_pe_walk.glb`,
+    targetHeight: 1.30,
+    scale: 1.0,
+    yOffset: 0,
+    rotationY: 0,
+  },
+  student_player_boy_pe_run: {
+    url: `${BASE}models/student_player_boy_pe_run.glb`,
+    targetHeight: 1.30,
+    scale: 1.0,
+    yOffset: 0,
+    rotationY: 0,
+  },
   student_player_girl_walk: {
     url: `${BASE}models/student_player_girl_walk.glb`,
     targetHeight: 1.25,

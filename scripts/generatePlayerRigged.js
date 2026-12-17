@@ -39,6 +39,15 @@ const PLAYER_SPECS = [
     prompt:
       'Realistic Hong Kong junior academy female student 3D game character standing in strict symmetrical neutral A-pose, neat dark brown-black hair tied in twin braids, friendly smiling face, wearing a crisp white collared uniform blouse with rounded collar and sleeve cuffs edged in blue-green plaid trim, a colorful emblem badge on the left chest, a blue-green-white tartan plaid ribbon bow tie, a modest knee-length pleated A-line tartan plaid uniform skirt in blue, green, and white with thin red lines, white socks, and black leather Mary Jane school shoes, clean game-ready topology, realistic fabric PBR textures',
   },
+  {
+    id: 'boy_pe',
+    label: '男主角（紫色運動服）',
+    heightMeters: 1.30,
+    walkFile: 'student_player_boy_pe_walk.glb',
+    runFile: 'student_player_boy_pe_run.glb',
+    prompt:
+      'A realistic 8-year-old Hong Kong primary school boy standing in strict symmetrical A-pose, neat short dark brown-black hair, friendly smiling face, wearing a purple short-sleeve primary school PE sports polo shirt with a small colorful school crest badge on the left chest, dark navy blue athletic PE shorts, white ankle socks, and white sports sneakers, arms slightly away from body, legs slightly apart, clean low-poly game-ready topology, realistic fabric PBR textures',
+  },
 ];
 
 function sleep(ms) {
@@ -118,6 +127,7 @@ async function createPreviewAPose(prompt) {
     art_style: 'realistic',
     pose_mode: 'a-pose',
     should_remesh: true,
+    target_polycount: 8000,
     target_polycount: 10000,
   };
   try {

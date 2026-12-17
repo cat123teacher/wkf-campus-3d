@@ -412,20 +412,25 @@ export class CampusPlayerController {
     let runClipKey = null;
 
     if (uniformType === 'formal') {
-      // Tier 1: Dedicated protagonist GLB
+      // Tier 1: Dedicated formal protagonist GLB
       const dedicatedKey = gender === 'boy' ? 'student_player_boy_walk' : 'student_player_girl_walk';
       runClipKey = gender === 'boy' ? 'student_player_boy_run' : 'student_player_girl_run';
       res = await this.modelLoader.loadOrFallback(dedicatedKey, () => null);
+    } else if (uniformType === 'pe') {
+      // Tier 1: Dedicated Purple PE Uniform GLB (Boy & Girl)
+      const peKey = gender === 'boy' ? 'student_player_boy_pe_walk' : 'student_player_walk';
+      runClipKey = gender === 'boy' ? 'student_player_boy_pe_run' : 'student_player_run';
+      res = await this.modelLoader.loadOrFallback(peKey, () => null);
+    }
 
-      // Tier 2: Shared campus NPC rigged formal-uniform GLB (zero extra credits!)
-      if (!res.isExternal) {
-        const npcKey = gender === 'boy' ? 'npc_boy_walk' : 'npc_girl_walk';
-        res = await this.modelLoader.loadOrFallback(npcKey, () => null);
-      }
-    } else if (uniformType === 'pe' && gender === 'girl') {
-      // Purple PE uniform girl already exists as student_player_walk.glb!
-      runClipKey = 'student_player_run';
-      res = await this.modelLoader.loadOrFallback('student_player_walk', () => null);
+    // Tier 2 (Anti-Block Protection): If requested outfit GLB ever fails, fall back to same-gender real GLB!
+    if (!res.isExternal) {
+      const sameGenderFormal = gender === 'boy' ? 'student_player_boy_walk' : 'student_player_girl_walk';
+      res = await this.modelLoader.loadOrFallback(sameGenderFormal, () => null);
+    }
+    if (!res.isExternal) {
+      const npcKey = gender === 'boy' ? 'npc_boy_walk' : 'npc_girl_walk';
+      res = await this.modelLoader.loadOrFallback(npcKey, () => null);
     }
 
     // Tier 3: High-detail procedural formal/PE uniform fallback
