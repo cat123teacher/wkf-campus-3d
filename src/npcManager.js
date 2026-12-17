@@ -625,6 +625,25 @@ export class CampusNPCManager {
     this.isMobile = isMobileDevice();
     await Promise.all(Object.keys(NPC_GLB_CONFIG).map((k) => this._loadRoleTemplate(k)));
 
+    // Expose lightweight cached GLB cloning for Traffic Warden & Classroom Teachers (ZERO extra downloads!)
+    this.cloneCachedRole = (roleKey, scale = 1.0) => {
+      const tpl = this._templates.get(roleKey);
+      if (!tpl) return null;
+      const cloned = SkeletonUtils.clone(tpl.scene);
+      cloned.scale.multiplyScalar(scale);
+      cloned.traverse((c) => {
+        if (c.isMesh) {
+          c.castShadow = false;
+          c.receiveShadow = true;
+          c.frustumCulled = false;
+          if (c.material && 'envMapIntensity' in c.material) {
+            c.material.envMapIntensity = 0.88;
+          }
+        }
+      });
+      return cloned;
+    };
+
     // 1 Principal
     this.principal = this._spawnCharacter({
       id: 0,

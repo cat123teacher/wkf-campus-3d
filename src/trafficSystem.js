@@ -253,34 +253,21 @@ export class CampusTrafficSystem {
   }
 
   _buildTrafficWarden() {
-    // Friendly Traffic Warden standing beside Covered Drop-Off / Zebra Crossing holding a red "STOP 停" sign
+    // Real cached .glb Teacher acting as Traffic Warden beside Covered Drop-Off holding a red "STOP 停" paddle!
     const g = new THREE.Group();
     g.position.set(-15.5, 0, 7.6);
     g.rotation.y = -Math.PI / 2;
 
-    const vestMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 }); // High-vis yellow vest
+    const cachedTeacher = this.npcManager?.cloneCachedRole?.('npc_teacher', 1.0);
+    if (cachedTeacher) {
+      g.add(cachedTeacher);
+    }
+
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
 
-    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.75, 10), darkMat);
-    legs.position.y = 0.38;
-    g.add(legs);
-
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.58, 10), vestMat);
-    torso.position.y = 1.02;
-    g.add(torso);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), skinMat);
-    head.position.y = 1.44;
-    g.add(head);
-
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.155, 0.09, 10), darkMat);
-    cap.position.y = 1.56;
-    g.add(cap);
-
-    // Waving right arm holding red "STOP 停" paddle
+    // Waving right arm holding crisp red "STOP 停" paddle beside the real .glb teacher
     this.wardenArm = new THREE.Group();
-    this.wardenArm.position.set(0.22, 1.24, 0.08);
+    this.wardenArm.position.set(0.32, 1.05, 0.16);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.75, 6), darkMat);
     pole.position.y = 0.32;
     this.wardenArm.add(pole);

@@ -98,6 +98,7 @@ async function bootstrap() {
 
   const npcManager = new CampusNPCManager(scene);
   await npcManager.init();
+  classroomsSystem?.attachCachedTeacherGLBs?.(npcManager);
   if (savedProfile.name) npcManager.setPlayerName(savedProfile.name);
 
   // Phase 4 & 5: Realistic Road Traffic Fleet (Private Cars, Red Taxi & School Buses) + 10-Weather / 4-Season Ecosystem

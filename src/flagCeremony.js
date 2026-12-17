@@ -280,28 +280,29 @@ export class CampusFlagCeremony {
   }
 
   /**
-   * Lightweight 72-student back-row InstancedMesh formation (ONLY visible during ASSEMBLY, 4 draw calls!)
+   * Lightweight 72-student back-row InstancedMesh formation (Smooth Rounded Formal Uniforms, 4 draw calls!)
    */
   _buildBackRowInstancedFormation() {
     const g = new THREE.Group();
     const count = 72; // 6 Grade columns x 12 back-row students
 
-    const headGeo = new THREE.SphereGeometry(0.125, 8, 6);
-    const shirtGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.44, 8);
-    const lowerGeo = new THREE.CylinderGeometry(0.13, 0.14, 0.48, 8);
-    const hairGeo = new THREE.SphereGeometry(0.132, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    const headGeo = new THREE.SphereGeometry(0.125, 10, 8);
+    const shirtGeo = new THREE.CapsuleGeometry(0.145, 0.24, 5, 10); // Rounded shoulders + white formal shirt
+    const lowerGeo = new THREE.CapsuleGeometry(0.135, 0.28, 4, 10); // Smooth rounded trousers / tartan skirt
+    const hairGeo = new THREE.SphereGeometry(0.134, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58);
 
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.7 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
-    const navyMat = new THREE.MeshStandardMaterial({ color: 0x1e2d4a, roughness: 0.7 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1b191a, roughness: 0.8 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4c9a8, roughness: 0.62, envMapIntensity: 0.8 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6, envMapIntensity: 0.8 });
+    const lowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, envMapIntensity: 0.78 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1918, roughness: 0.76, envMapIntensity: 0.7 });
 
     const instHead = new THREE.InstancedMesh(headGeo, skinMat, count);
     const instShirt = new THREE.InstancedMesh(shirtGeo, shirtMat, count);
-    const instLower = new THREE.InstancedMesh(lowerGeo, navyMat, count);
+    const instLower = new THREE.InstancedMesh(lowerGeo, lowerMat, count);
     const instHair = new THREE.InstancedMesh(hairGeo, hairMat, count);
 
     const dummy = new THREE.Object3D();
+    const cTmp = new THREE.Color();
     let idx = 0;
     // 6 Grade columns (Z: 10.5..23.5, spacing 2.6m) behind active .glb rows (X: 33.8..42.6, spacing 1.1m)
     for (let col = 0; col < 6; col++) {
@@ -312,13 +313,16 @@ export class CampusFlagCeremony {
         const depthIdx = Math.floor(row / 2);
         const x = 33.8 + depthIdx * 1.25;
         const z = zBase + (subCol === 0 ? -0.45 : 0.45);
+        const isGirl = (col + row) % 2 === 1;
 
         dummy.rotation.set(0, -Math.PI / 2, 0); // Facing West (-X) toward 3 flagpoles
         dummy.scale.setScalar(gradeScale);
 
-        dummy.position.set(x, 0.30 * gradeScale, z);
+        dummy.position.set(x, 0.32 * gradeScale, z);
         dummy.updateMatrix();
         instLower.setMatrixAt(idx, dummy.matrix);
+        cTmp.setHex(isGirl ? 0x1e6b7b : 0x1c2b48); // Girl blue-green tartan skirt vs Boy dark navy trousers
+        instLower.setColorAt(idx, cTmp);
 
         dummy.position.set(x, 0.74 * gradeScale, z);
         dummy.updateMatrix();
@@ -328,7 +332,7 @@ export class CampusFlagCeremony {
         dummy.updateMatrix();
         instHead.setMatrixAt(idx, dummy.matrix);
 
-        dummy.position.set(x, 1.10 * gradeScale, z);
+        dummy.position.set(x, 1.11 * gradeScale, z);
         dummy.updateMatrix();
         instHair.setMatrixAt(idx, dummy.matrix);
 
@@ -338,6 +342,7 @@ export class CampusFlagCeremony {
 
     [instHead, instShirt, instLower, instHair].forEach((im) => {
       im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.frustumCulled = false;
       g.add(im);
     });

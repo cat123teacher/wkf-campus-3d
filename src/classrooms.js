@@ -383,20 +383,20 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
   }
 
   // =========================================================================
-  // 3. INSTANCED MESHES FOR ALL 192 SEATED STUDENTS (96 BOYS + 96 GIRLS)
+  // 3. INSTANCED MESHES FOR ALL 192 SEATED STUDENTS (Smooth Rounded Formal Uniforms!)
   // =========================================================================
-  const jerseyMat = new THREE.MeshStandardMaterial({ color: 0x6b3fa0, roughness: 0.65 }); // Purple PE shirt
-  const shortsMat = new THREE.MeshStandardMaterial({ color: 0x1a2b4c, roughness: 0.72 }); // Dark navy shorts
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.5 });
-  const skinBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 });
-  const hairBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
-  const bagBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68 });
+  const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6, envMapIntensity: 0.8 }); // Crisp white formal shirt
+  const shortsMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, envMapIntensity: 0.78 }); // Per-instance navy trousers / tartan teal skirt
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.45, envMapIntensity: 0.8 }); // Black leather school shoes
+  const skinBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, envMapIntensity: 0.8 });
+  const hairBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, envMapIntensity: 0.7 });
+  const bagBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.64, envMapIntensity: 0.75 });
 
-  const instTorso = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.125, 0.22, 4, 8), jerseyMat, TOTAL);
-  const instShorts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.14, 0.24), shortsMat, TOTAL);
-  const instShoes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.08, 0.18), shoeMat, TOTAL);
-  const instHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.115, 10, 8), skinBaseMat, TOTAL);
-  const instBag = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.28, 0.11), bagBaseMat, TOTAL);
+  const instTorso = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.135, 0.22, 5, 10), jerseyMat, TOTAL);
+  const instShorts = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.13, 0.06, 4, 8), shortsMat, TOTAL);
+  const instShoes = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.055, 0.11, 4, 8), shoeMat, TOTAL);
+  const instHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 12, 10), skinBaseMat, TOTAL);
+  const instBag = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.11, 0.12, 4, 8), bagBaseMat, TOTAL);
 
   const boyIndices = [];
   const girlIndices = [];
@@ -511,6 +511,8 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
 
     cTmp.setHex(skinPalette[i % skinPalette.length]);
     instHead.setColorAt(i, cTmp);
+    cTmp.setHex(s.isGirl ? 0x1e6b7b : 0x1c2b48); // Girl blue-green tartan skirt vs Boy dark navy trousers
+    instShorts.setColorAt(i, cTmp);
     cTmp.setHex(bagPalette[(i * 3) % bagPalette.length]);
     instBag.setColorAt(i, cTmp);
     cTmp.setHex(hairPalette[(i * 5) % hairPalette.length]);
@@ -540,42 +542,27 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     );
   }
 
-  // 6 Standing Classroom Teachers at Front Podiums (visible during CLASS)
+  // 6 Standing Classroom Teachers at Front Podiums (upgraded to real cached .glb teachers via attachCachedTeacherGLBs!)
   const classroomTeachersGroup = new THREE.Group();
-  const teacherBlouseMat = new THREE.MeshStandardMaterial({ color: 0x9ec5e8, roughness: 0.6 });
-  const teacherPantsMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.74 });
-  const teacherSkinMat = new THREE.MeshStandardMaterial({ color: 0xf4ccb0, roughness: 0.65 });
-  const teacherHairMat = new THREE.MeshStandardMaterial({ color: 0x201915, roughness: 0.78 });
-
-  for (const room of CLASSROOM_SPECS) {
-    const tg = new THREE.Group();
-    tg.position.set(room.centerX - 1.2, Y, -16.45);
-    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.82, 8), teacherPantsMat);
-    legs.position.y = 0.41;
-    tg.add(legs);
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.34, 5, 10), teacherBlouseMat);
-    torso.position.y = 1.05;
-    tg.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), teacherSkinMat);
-    head.position.y = 1.44;
-    tg.add(head);
-    const hair = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.155, 0.25, 10), teacherHairMat);
-    hair.position.set(0, 1.41, -0.02);
-    tg.add(hair);
-    tg.traverse((c) => {
-      if (c.isMesh) {
-        c.castShadow = false;
-        c.receiveShadow = true;
-      }
-    });
-    classroomTeachersGroup.add(tg);
-  }
   classroomsGroup.add(classroomTeachersGroup);
+
+  const attachCachedTeacherGLBs = (npcManager) => {
+    while (classroomTeachersGroup.children.length > 0) {
+      classroomTeachersGroup.remove(classroomTeachersGroup.children[0]);
+    }
+    for (const room of CLASSROOM_SPECS) {
+      const cloned = npcManager?.cloneCachedRole?.('npc_teacher', 0.98);
+      if (cloned) {
+        cloned.position.set(room.centerX - 1.2, Y, -16.45);
+        classroomTeachersGroup.add(cloned);
+      }
+    }
+  };
 
   // Raised-arm InstancedMesh for occasional student hand-raising during CLASS!
   const instRaisedArm = new THREE.InstancedMesh(
     new THREE.CapsuleGeometry(0.032, 0.28, 4, 6),
-    teacherSkinMat,
+    new THREE.MeshStandardMaterial({ color: 0xf4ccb0, roughness: 0.65, envMapIntensity: 0.8 }),
     TOTAL
   );
   instRaisedArm.castShadow = false;
@@ -728,5 +715,5 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     tableRows,
   };
 
-  return { classroomsGroup, update, setSchedulePeriod, stats };
+  return { classroomsGroup, update, setSchedulePeriod, attachCachedTeacherGLBs, stats };
 }
