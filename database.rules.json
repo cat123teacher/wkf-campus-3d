@@ -1,0 +1,16 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "campus_chat": {
+      "messages": {
+        ".read": true,
+        ".indexOn": ["createdAt"],
+        "$msgId": {
+          ".write": "!data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['type', 'sender', 'avatar', 'clientId', 'createdAt']) && newData.child('sender').isString() && newData.child('sender').val().length > 0 && newData.child('sender').val().length <= 24 && newData.child('avatar').isString() && newData.child('avatar').val().length <= 8 && newData.child('clientId').isString() && newData.child('clientId').val().length > 0 && newData.child('clientId').val().length <= 48 && newData.child('createdAt').isNumber() && (!newData.child('zone').exists() || (newData.child('zone').isString() && newData.child('zone').val().length <= 32)) && ((newData.child('type').val() === 'text' && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 160) || (newData.child('type').val() === 'voice' && newData.child('audioData').isString() && newData.child('audioData').val().beginsWith('data:audio/') && newData.child('audioData').val().length <= 300000 && newData.child('durationSec').isNumber() && newData.child('durationSec').val() >= 1 && newData.child('durationSec').val() <= 15))"
+        }
+      }
+    }
+  }
+}
