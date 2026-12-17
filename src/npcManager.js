@@ -1386,6 +1386,20 @@ export class CampusNPCManager {
         continue;
       }
 
+      // ---- 10-Vignette Director Lock (managed by src/npcVignettes.js, keep bubbles & idle anim live!) ----
+      if (npc.vignetteLocked) {
+        this._setNPCAnim(npc, 'idle');
+        if (npc.mixer) npc.mixer.update(dt);
+        const camDistV = camera ? pos.distanceTo(camera.position) : 0;
+        const bRangeV = cameraMode === 'overview' ? 28.0 : 14.0;
+        if (npc.bubbleTimer > 0 && npc.bubbleText && camDistV <= bRangeV) {
+          bubbleCandidates.push({ npc, camDist: camDistV });
+        } else if (npc.bubbleSprite) {
+          npc.bubbleSprite.visible = false;
+        }
+        continue;
+      }
+
       // ---- Principal interactive player greeting within 4m (personalized with kid's name!) ----
       if (npc === this.principal && playerPos && pos.distanceTo(playerPos) <= 4.0) {
         this._turnToward(npc, playerPos.x, playerPos.z, dt);
@@ -1442,32 +1456,64 @@ export class CampusNPCManager {
           npc.bubbleCooldown = 6 + Math.random() * 9;
         }
       } else if (npc.state === 'STATE_RUN_CHASE') {
-        // Runner vs Chaser inside safe bounds (strictly away from roundabout!)
+        // Upgraded Tag/Chase ("捉伊因") with S-Curve Evasion & Dynamic Role Swap at <= 0.95m!
         const b = npc.chaseBounds;
-        let tx = npc.anchorPos.x;
-        let tz = npc.anchorPos.z;
-        if (npc.chaseTarget) {
-          tx = npc.chaseTarget.root.position.x;
-          tz = npc.chaseTarget.root.position.z;
-        } else if (Math.hypot(tx - pos.x, tz - pos.z) < 1.2) {
-          npc.anchorPos.set(
-            b.minX + Math.random() * (b.maxX - b.minX),
-            pos.y,
-            b.minZ + Math.random() * (b.maxZ - b.minZ)
-          );
-          tx = npc.anchorPos.x;
-          tz = npc.anchorPos.z;
+        if (npc.tagPauseTimer > 0) {
+          npc.tagPauseTimer -= dt;
+          this._setNPCAnim(npc, 'idle');
+        } else {
+          let tx = npc.anchorPos.x;
+          let tz = npc.anchorPos.z;
+          if (npc.chaseTarget) {
+            tx = npc.chaseTarget.root.position.x;
+            tz = npc.chaseTarget.root.position.z;
+            const dCatch = Math.hypot(tx - pos.x, tz - pos.z);
+            if (dCatch <= 0.95 && (!npc.tagCooldown || npc.tagCooldown <= 0)) {
+              // Caught! Swap "it" (做鬼) roles with a brief joyful pause!
+              const target = npc.chaseTarget;
+              npc.chaseTarget = null;
+              target.chaseTarget = npc;
+              npc.tagPauseTimer = 0.55;
+              target.tagPauseTimer = 0.55;
+              npc.tagCooldown = 3.5;
+              target.tagCooldown = 3.5;
+              // Pick opposite escape anchor for former chaser
+              npc.anchorPos.set(
+                b.minX + Math.random() * (b.maxX - b.minX),
+                pos.y,
+                b.minZ + Math.random() * (b.maxZ - b.minZ)
+              );
+              this._say(npc, '捉到你啦！輪到你做鬼！', 3.4);
+              this._say(target, '唔好走呀！我追返你！', 3.4);
+            }
+          } else {
+            // Evader weaves along S-curves inside safe zone
+            if (Math.hypot(tx - pos.x, tz - pos.z) < 1.4) {
+              npc.anchorPos.set(
+                b.minX + Math.random() * (b.maxX - b.minX),
+                pos.y,
+                b.minZ + Math.random() * (b.maxZ - b.minZ)
+              );
+              tx = npc.anchorPos.x;
+              tz = npc.anchorPos.z;
+            }
+            const sway = Math.sin(elapsed * 3.8 + npc.id) * 1.1;
+            tx = THREE.MathUtils.clamp(tx + sway, b.minX, b.maxX);
+            tz = THREE.MathUtils.clamp(tz + Math.cos(elapsed * 3.2 + npc.id) * 0.9, b.minZ, b.maxZ);
+          }
+          if (npc.tagCooldown > 0) npc.tagCooldown -= dt;
+
+          const dx = tx - pos.x;
+          const dz = tz - pos.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const spd = npc.slowdownTimer > 0 ? 1.15 : npc.speed;
+          const step = Math.min(dist, spd * dt);
+          pos.x = THREE.MathUtils.clamp(pos.x + (dx / dist) * step, b.minX, b.maxX);
+          pos.z = THREE.MathUtils.clamp(pos.z + (dz / dist) * step, b.minZ, b.maxZ);
+          actualSpeed = dt > 0.0001 ? step / dt : 0;
+          this._turnToward(npc, tx, tz, dt);
+          this._setNPCAnim(npc, 'walk');
         }
-        const dx = tx - pos.x;
-        const dz = tz - pos.z;
-        const dist = Math.hypot(dx, dz) || 1;
-        const spd = npc.slowdownTimer > 0 ? 1.15 : npc.speed;
-        const step = Math.min(dist, spd * dt);
-        pos.x = THREE.MathUtils.clamp(pos.x + (dx / dist) * step, b.minX, b.maxX);
-        pos.z = THREE.MathUtils.clamp(pos.z + (dz / dist) * step, b.minZ, b.maxZ);
-        actualSpeed = dt > 0.0001 ? step / dt : 0;
-        this._turnToward(npc, tx, tz, dt);
-        this._setNPCAnim(npc, 'walk');
 
         // Duty Teacher proximity check (< 6m) -> teacher warns & runner slows briefly!
         for (const t of this.teachers) {

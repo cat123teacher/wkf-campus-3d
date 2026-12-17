@@ -24,6 +24,7 @@ export class CampusUI {
     voiceManager,
     interactiveProps,
     flagCeremony,
+    npcVignettes,
   }) {
     this.scene = scene;
     this.camera = camera;
@@ -42,6 +43,7 @@ export class CampusUI {
     this.voice = voiceManager;
     this.interactiveProps = interactiveProps;
     this.flagCeremony = flagCeremony;
+    this.npcVignettes = npcVignettes;
 
     this.hotspotMeshes = [];
     this.activeHotspotId = null;
@@ -155,6 +157,7 @@ export class CampusUI {
         e.stopPropagation();
         if (this.player.triggerWave()) {
           const replied = this.npcManager?.respondToPlayerWave(this.player.playerGroup.position) || 0;
+          this.npcVignettes?.respondToPlayerWave(this.player.playerGroup.position);
           if (replied > 0) {
             this.gameState?.collectStamp('polite_greeting');
           }

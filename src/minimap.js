@@ -10,12 +10,12 @@ import { PASSPORT_LANDMARKS } from './passport.js';
  */
 
 export class CampusMiniMap {
-  constructor({ playerController, npcManager, passportSystem, questManager, schoolBus, gameState, flagCeremony }) {
+  constructor({ playerController, npcManager, passportSystem, questManager, trafficSystem, gameState, flagCeremony }) {
     this.player = playerController;
     this.npcManager = npcManager;
     this.passportSystem = passportSystem;
     this.questManager = questManager;
-    this.schoolBus = schoolBus;
+    this.trafficSystem = trafficSystem;
     this.gameState = gameState;
     this.flagCeremony = flagCeremony;
 
@@ -330,17 +330,30 @@ export class CampusMiniMap {
       ctx.fillText('🚩', fx, fy);
     }
 
-    // 3. School Bus (G/F only when active)
-    if (!on1F && this.schoolBus && this.schoolBus.active && this.schoolBus.busGroup.visible) {
-      const bp = this.schoolBus.busGroup.position;
-      const [bx, by] = this._w2c(bp.x, bp.z);
-      ctx.fillStyle = '#facc15';
-      ctx.strokeStyle = '#111827';
-      ctx.lineWidth = 1.2;
-      const bw = this.isExpanded ? 11 : 7;
-      const bh = this.isExpanded ? 7 : 4.5;
-      ctx.fillRect(bx - bw / 2, by - bh / 2, bw, bh);
-      ctx.strokeRect(bx - bw / 2, by - bh / 2, bw, bh);
+    // 3. Live Road Traffic (School Buses = yellow rectangles, Red Taxi = red dot, Private Cars = white/blue dots)
+    if (!on1F && this.trafficSystem?.vehicles) {
+      for (const v of this.trafficSystem.vehicles) {
+        if (!v.active || !v.group.visible) continue;
+        const vp = v.group.position;
+        const [vx, vy] = this._w2c(vp.x, vp.z);
+        if (v.spec.type === 'bus') {
+          ctx.fillStyle = '#facc15';
+          ctx.strokeStyle = '#111827';
+          ctx.lineWidth = 1.2;
+          const bw = this.isExpanded ? 11 : 7;
+          const bh = this.isExpanded ? 7 : 4.5;
+          ctx.fillRect(vx - bw / 2, vy - bh / 2, bw, bh);
+          ctx.strokeRect(vx - bw / 2, vy - bh / 2, bw, bh);
+        } else {
+          ctx.fillStyle = v.spec.type === 'taxi' ? '#ef4444' : '#e0f2fe';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(vx, vy, this.isExpanded ? 4.2 : 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
     }
 
     // 4. Nearby Active Teachers & Students (soft white micro-dots on current floor)

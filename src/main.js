@@ -15,13 +15,15 @@ import { CampusPassportSystem } from './passport.js';
 import { CampusQuestManager } from './questManager.js';
 import { CampusAccessorySystem } from './accessories.js';
 import { CampusMiniGames } from './miniGames.js';
-import { CampusSchoolBus } from './schoolBus.js';
+import { CampusTrafficSystem } from './trafficSystem.js';
 import { CampusWeatherSystem } from './weatherSystem.js';
 import { CampusMiniMap } from './minimap.js';
 import { CampusNPCDialogue } from './npcDialogue.js';
 import { CampusVoiceManager } from './voiceManager.js';
 import { CampusInteractiveProps } from './interactiveProps.js';
 import { CampusFlagCeremony } from './flagCeremony.js';
+import { CampusCozyAtmosphere } from './cozyAtmosphere.js';
+import { CampusNPCVignettes } from './npcVignettes.js';
 
 function showErrorBanner(msg) {
   const banner = document.getElementById('error-banner');
@@ -98,11 +100,15 @@ async function bootstrap() {
   await npcManager.init();
   if (savedProfile.name) npcManager.setPlayerName(savedProfile.name);
 
-  // Phase 4 & 5: Scheduled Yellow School Bus & 10-Weather / 4-Season Auto Ecosystem
-  const schoolBus = new CampusSchoolBus({ gfGroup, playerController });
-
+  // Phase 4 & 5: Realistic Road Traffic Fleet (Private Cars, Red Taxi & School Buses) + 10-Weather / 4-Season Ecosystem
   let scheduleManager = null;
   let flagCeremony = null;
+  const trafficSystem = new CampusTrafficSystem({
+    gfGroup,
+    playerController,
+    npcManager,
+    isMutedFn: () => !!scheduleManager?.muted,
+  });
   const weatherSystem = new CampusWeatherSystem({
     scene,
     sunLight,
@@ -124,7 +130,7 @@ async function bootstrap() {
     onPeriodChange: (periodId) => {
       classroomsSystem?.setSchedulePeriod(periodId);
       npcManager.setSchedulePeriod(periodId);
-      schoolBus.setSchedulePeriod(periodId);
+      trafficSystem.setSchedulePeriod(periodId);
       flagCeremony?.setSchedulePeriod(periodId);
       if (periodId !== 'ASSEMBLY' && (weatherSystem.currentMode.id === 'RAIN' || weatherSystem.currentMode.id === 'STORM')) {
         npcManager.setWeather(weatherSystem.currentMode.id);
@@ -277,13 +283,29 @@ async function bootstrap() {
     isMutedFn: () => !!scheduleManager?.muted,
   });
 
+  // Cozy Sunlight Atmosphere (Butterflies, Sunbeam Dust & Distant Birdsong) + 10 NPC Vignettes Director
+  const cozyAtmosphere = new CampusCozyAtmosphere({
+    scene,
+    gfGroup,
+    weatherSystem,
+    voiceManager,
+    flagCeremony,
+    isMutedFn: () => !!scheduleManager?.muted,
+  });
+
+  const npcVignettes = new CampusNPCVignettes({
+    gfGroup,
+    f1Group,
+    npcManager,
+  });
+
   // Phase 5: RPG-Style Translucent Mini Site Map (2D Canvas, 0 extra WebGL Draw Calls)
   const miniMap = new CampusMiniMap({
     playerController,
     npcManager,
     passportSystem,
     questManager,
-    schoolBus,
+    trafficSystem,
     gameState,
     flagCeremony,
   });
@@ -306,6 +328,7 @@ async function bootstrap() {
     voiceManager,
     interactiveProps,
     flagCeremony,
+    npcVignettes,
   });
 
   // Quality Mode Toggle Button (✨ 寫實標準 [Mobile Default] / 🌟 電影高清 [Desktop Default])
@@ -362,8 +385,10 @@ async function bootstrap() {
     questManager.update(dt, elapsed, camera, playerController.playerGroup.position);
     accessorySystem.update(dt, elapsed);
     miniGames.update(dt);
-    schoolBus.update(dt, elapsed);
+    trafficSystem.update(dt, elapsed);
     weatherSystem.update(dt, camera);
+    cozyAtmosphere.update(dt, elapsed);
+    npcVignettes.update(dt, elapsed);
     npcDialogue.update(dt, elapsed);
     interactiveProps.update(dt, elapsed, playerController.playerGroup.position);
     flagCeremony.update(dt, elapsed);
