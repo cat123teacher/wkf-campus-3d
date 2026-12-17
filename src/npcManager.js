@@ -6,6 +6,13 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CAMPUS_DIMS, GRAND_STAIR, STAIR_BASIS, worldToStairLocal } from './campusConfig.js';
 import { isMobileDevice } from './scene.js';
+import {
+  ADULT_HEIGHT_SPECS,
+  getGradeTargetHeight,
+  getWalkCadenceFactor,
+  normalizeCharacterToHeight,
+  getOverheadY,
+} from './heightScale.js';
 
 /**
  * Living Campus AI NPC Manager (37 Active Characters: 1 Principal + 4 Teachers + 32 Students)
@@ -22,10 +29,10 @@ import { isMobileDevice } from './scene.js';
 const BASE = import.meta.env.BASE_URL;
 
 const NPC_GLB_CONFIG = {
-  npc_boy: { url: `${BASE}models/npcs/npc_boy_walk.glb`, targetHeight: 1.32 },
-  npc_girl: { url: `${BASE}models/npcs/npc_girl_walk.glb`, targetHeight: 1.28 },
-  npc_teacher: { url: `${BASE}models/npcs/npc_teacher_walk.glb`, targetHeight: 1.65 },
-  npc_principal: { url: `${BASE}models/npcs/npc_principal_walk.glb`, targetHeight: 1.72 },
+  npc_boy: { url: `${BASE}models/npcs/npc_boy_walk.glb`, targetHeight: 1.30 },
+  npc_girl: { url: `${BASE}models/npcs/npc_girl_walk.glb`, targetHeight: 1.30 },
+  npc_teacher: { url: `${BASE}models/npcs/npc_teacher_walk.glb`, targetHeight: ADULT_HEIGHT_SPECS.female_teacher },
+  npc_principal: { url: `${BASE}models/npcs/npc_principal_walk.glb`, targetHeight: ADULT_HEIGHT_SPECS.principal },
 };
 
 // ---------- Procedural Textures for Uniforms, Soccer Ball & Speech Bubbles ----------
@@ -495,9 +502,11 @@ export class CampusNPCManager {
     }
   }
 
-  _spawnCharacter({ id, role, tag, grade, genderLabel, scale }) {
+  _spawnCharacter({ id, role, tag, grade, genderLabel, targetHeight }) {
     const tpl = this._templates.get(role);
     const root = new THREE.Group();
+    const isStudent = role === 'npc_boy' || role === 'npc_girl';
+    const desiredHeight = targetHeight || (NPC_GLB_CONFIG[role]?.targetHeight ?? 1.30);
 
     let model;
     let mixer = null;
@@ -506,7 +515,6 @@ export class CampusNPCManager {
 
     if (tpl) {
       model = SkeletonUtils.clone(tpl.scene);
-      model.scale.multiplyScalar(scale);
       if (tpl.animations.length > 0) {
         mixer = new THREE.AnimationMixer(model);
         const walkClip = tpl.animations[0];
@@ -520,35 +528,42 @@ export class CampusNPCManager {
       }
     } else {
       model = this._procedural.buildRole(role);
-      model.scale.multiplyScalar(scale);
     }
+
+    // Exact Box3 normalization + guaranteed shoe-sole grounding (box.min.y === 0)
+    normalizeCharacterToHeight(model, desiredHeight, {
+      centerXZ: false,
+      subtleProportion: isStudent,
+    });
+    const baseModelY = model.position.y;
     root.add(model);
 
     // Optional 3D open storybook prop (shown only in STATE_READ!)
     const bookProp = createOpenStorybookProp();
-    const charH = (NPC_GLB_CONFIG[role]?.targetHeight ?? 1.3) * scale;
-    bookProp.position.set(0, charH * 0.58, 0.34);
+    const charH = desiredHeight;
+    bookProp.position.set(0, charH * 0.56, 0.32 * (charH / 1.30));
     bookProp.visible = false;
     root.add(bookProp);
 
-    // Overhead role tag for Principal & Teachers
+    // Overhead role tag for Principal & Teachers (strictly anchored to actualHeight + 0.25m)
     let labelSprite = null;
     if (tag) {
       const bg = role === 'npc_principal' ? 'rgba(91, 44, 131, 0.88)' : 'rgba(26, 65, 130, 0.85)';
       labelSprite = createOverheadLabel(tag, bg);
-      labelSprite.position.set(0, charH + 0.36, 0);
+      labelSprite.position.set(0, getOverheadY(charH, 0.25), 0);
       root.add(labelSprite);
     }
 
-    // Invisible generous touch hitbox capsule so mobile fingers easily tap any NPC
+    // Invisible generous touch hitbox capsule scaled to actual character height
+    const hitboxH = charH + 0.16;
     const hitbox = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.45, 1.65, 8),
+      new THREE.CylinderGeometry(0.42, 0.42, hitboxH, 8),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
     );
-    hitbox.position.y = 0.85;
+    hitbox.position.y = hitboxH * 0.5;
     root.add(hitbox);
 
-    // Lightweight Grounded Soft Contact Shadow under every NPC's feet (zero dynamic shadow cost!)
+    // Lightweight Grounded Soft Contact Shadow scaled cleanly to character height
     if (!this._sharedShadowGeo) {
       this._sharedShadowGeo = new THREE.CircleGeometry(0.38, 12);
       this._sharedShadowMat = new THREE.MeshBasicMaterial({
@@ -560,11 +575,12 @@ export class CampusNPCManager {
     const npcShadow = new THREE.Mesh(this._sharedShadowGeo, this._sharedShadowMat);
     npcShadow.rotation.x = -Math.PI / 2;
     npcShadow.position.y = 0.025;
+    npcShadow.scale.setScalar(THREE.MathUtils.clamp(charH / 1.38, 0.82, 1.25));
     root.add(npcShadow);
 
-    // Dynamic floating speech bubble sprite
+    // Dynamic floating speech bubble sprite (actualHeight + 0.25m, or above role tag)
     const bubbleSprite = createSpeechBubbleSprite();
-    bubbleSprite.position.set(0, charH + (tag ? 0.78 : 0.48), 0);
+    bubbleSprite.position.set(0, getOverheadY(charH, tag ? 0.58 : 0.25), 0);
     root.add(bubbleSprite);
 
     const npc = {
@@ -572,6 +588,8 @@ export class CampusNPCManager {
       role,
       tag: tag || null,
       grade: grade || null,
+      actualHeight: charH,
+      baseModelY,
       subject: null,
       dialoguePaused: false,
       dialogueLookTarget: new THREE.Vector3(),
@@ -644,20 +662,20 @@ export class CampusNPCManager {
       return cloned;
     };
 
-    // 1 Principal
+    // 1 Principal (Adult benchmark: 1.75m)
     this.principal = this._spawnCharacter({
       id: 0,
       role: 'npc_principal',
       tag: '校長',
-      scale: 1.0,
+      targetHeight: ADULT_HEIGHT_SPECS.principal,
     });
 
-    // 4 Teachers on desktop, 2 Teachers on mobile (each with a distinct subject persona!)
+    // 4 Teachers on desktop, 2 Teachers on mobile (female ~1.66m, PE male teacher ~1.75m)
     const teacherSpecs = [
-      { tag: '中文老師', subject: 'chinese' },
-      { tag: '英文老師', subject: 'english' },
-      { tag: '數學老師', subject: 'math' },
-      { tag: '體育老師', subject: 'pe' },
+      { tag: '中文老師', subject: 'chinese', height: ADULT_HEIGHT_SPECS.female_teacher },
+      { tag: '英文老師', subject: 'english', height: ADULT_HEIGHT_SPECS.female_teacher + 0.02 },
+      { tag: '數學老師', subject: 'math', height: ADULT_HEIGHT_SPECS.female_teacher - 0.01 },
+      { tag: '體育老師', subject: 'pe', height: ADULT_HEIGHT_SPECS.male_teacher },
     ];
     const teacherCount = this.isMobile ? 2 : 4;
     for (let i = 0; i < teacherCount; i++) {
@@ -666,25 +684,25 @@ export class CampusNPCManager {
         id: 1 + i,
         role: 'npc_teacher',
         tag: spec.tag,
-        scale: 0.98 + (i % 2) * 0.04,
+        targetHeight: spec.height,
       });
       t.subject = spec.subject;
       this.teachers.push(t);
     }
 
-    // Active Students: 58 on desktop, 12 on mobile (15 total rigged GLB NPCs -> smooth 60fps & real characters!)
+    // Active Students: 58 on desktop, 12 on mobile — strict Grade 1–6 realistic heights (1.18m -> 1.51m ± jitter)
     const studentPoolSize = this.isMobile ? 12 : 58;
     for (let i = 0; i < studentPoolSize; i++) {
       const isGirl = i % 2 === 1;
       const grade = (i % 6) + 1;
-      const scale = 0.88 + ((grade - 1) / 5) * 0.2;
+      const targetHeight = getGradeTargetHeight(grade, true, i + 1);
       this.students.push(
         this._spawnCharacter({
           id: 5 + i,
           role: isGirl ? 'npc_girl' : 'npc_boy',
           grade,
           genderLabel: isGirl ? '女生' : '男生',
-          scale,
+          targetHeight,
         })
       );
     }
@@ -795,33 +813,44 @@ export class CampusNPCManager {
         t.activityDesc = '正於足球場陪同同學肅立參與升旗禮';
       });
 
-      // 2 Student Flag Bearers standing beside the flagpole platform
-      if (this.students[0]) {
-        place(this.students[0], 23.8, 0, 15.6, -Math.PI / 2);
-        this.students[0].state = 'STATE_QUEUE';
-        this.students[0].lookTarget.set(22.8, 2.0, 17.0);
-        this.students[0].activityDesc = '升旗手：正於升旗台旁肅立升旗';
+      // Pick 2 Senior (Grade 5/6) Student Flag Bearers standing beside the flagpole platform
+      const sortedByGradeDesc = [...this.students].sort(
+        (a, b) => (b.grade || 0) - (a.grade || 0) || (b.actualHeight || 1.3) - (a.actualHeight || 1.3)
+      );
+      const bearerA = sortedByGradeDesc[0];
+      const bearerB = sortedByGradeDesc[1];
+      const bearerSet = new Set([bearerA, bearerB].filter(Boolean));
+
+      if (bearerA) {
+        place(bearerA, 23.8, 0, 15.6, -Math.PI / 2);
+        bearerA.state = 'STATE_QUEUE';
+        bearerA.lookTarget.set(22.8, 2.0, 17.0);
+        bearerA.activityDesc = '升旗手：正於升旗台旁肅立升旗';
       }
-      if (this.students[1]) {
-        place(this.students[1], 23.8, 0, 18.4, -Math.PI / 2);
-        this.students[1].state = 'STATE_QUEUE';
-        this.students[1].lookTarget.set(22.8, 2.0, 17.0);
-        this.students[1].activityDesc = '升旗手：正於升旗台旁肅立升旗';
+      if (bearerB) {
+        place(bearerB, 23.8, 0, 18.4, -Math.PI / 2);
+        bearerB.state = 'STATE_QUEUE';
+        bearerB.lookTarget.set(22.8, 2.0, 17.0);
+        bearerB.activityDesc = '升旗手：正於升旗台旁肅立升旗';
       }
 
-      // 100% Real .glb students neatly centered in 6 Grade rows facing the 3 flagpoles (1.4m row x 1.2m col)
-      const activePool = Math.min(this.students.length, this.isMobile ? 12 : 26);
-      for (let i = 2; i < activePool; i++) {
-        const s = this.students[i];
-        const idx = i - 2;
-        const col = idx % 6; // 6 neat Grade rows centered around Z = 17.0
-        const row = Math.floor(idx / 6);
-        const x = 28.4 + row * 1.4;
-        const z = 14.0 + col * 1.2;
-        if (!place(s, x, 0, z, -Math.PI / 2)) continue;
-        s.state = 'STATE_QUEUE';
-        s.lookTarget.set(22.8, 2.5, 17.0);
-        s.activityDesc = '正於東南足球場肅立參與全校升旗禮';
+      // Authentic Hong Kong School Assembly Formation:
+      // 6 columns ordered Grade 1 (left/North) -> Grade 6 (right/South),
+      // and within EVERY column sorted shortest-front -> tallest-back facing the 3 flagpoles (-X)!
+      const maxPerGrade = this.isMobile ? 2 : 5;
+      for (let g = 1; g <= 6; g++) {
+        const gradeLine = this.students
+          .filter((s) => s && s.grade === g && !bearerSet.has(s))
+          .sort((a, b) => (a.actualHeight || 1.3) - (b.actualHeight || 1.3))
+          .slice(0, maxPerGrade);
+        const z = 13.4 + (g - 1) * 1.44;
+        gradeLine.forEach((s, rowIdx) => {
+          const x = 27.6 + rowIdx * 1.35;
+          if (!place(s, x, 0, z, -Math.PI / 2)) return;
+          s.state = 'STATE_QUEUE';
+          s.lookTarget.set(22.8, 2.5, 17.0);
+          s.activityDesc = `Grade ${g} 升旗方陣：正於東南足球場肅立參與升旗禮`;
+        });
       }
     }
 
@@ -1688,16 +1717,17 @@ export class CampusNPCManager {
           : camDist;
       const animCutoff = cameraMode === 'overview' ? 180.0 : 55.0;
       if (refDist <= animCutoff) {
+        const cadence = getWalkCadenceFactor(npc.actualHeight);
         if (npc.mixer) {
           if (npc.activeAnim === 'walk' && npc.walkAction) {
-            const ts = npc.state === 'STATE_RUN_CHASE' || npc.state === 'STATE_FOOTBALL' ? 1.7 : THREE.MathUtils.clamp(actualSpeed / 1.35, 0.7, 1.5);
-            npc.walkAction.setEffectiveTimeScale(ts);
+            const baseTs = npc.state === 'STATE_RUN_CHASE' || npc.state === 'STATE_FOOTBALL' ? 1.65 : THREE.MathUtils.clamp(actualSpeed / 1.35, 0.72, 1.48);
+            npc.walkAction.setEffectiveTimeScale(baseTs * cadence);
           }
           npc.mixer.update(dt);
         } else if (npc.model.userData.rig) {
           const rig = npc.model.userData.rig;
           if (actualSpeed > 0.15) {
-            npc.walkPhase += dt * actualSpeed * 5.2;
+            npc.walkPhase += dt * actualSpeed * 5.2 * cadence;
             const swing = Math.sin(npc.walkPhase) * 0.5;
             rig.leftLeg.rotation.x = swing;
             rig.rightLeg.rotation.x = -swing;

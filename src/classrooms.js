@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAMPUS_DIMS, CLASSROOM_SPECS } from './campusConfig.js';
+import { getSeatedGradeScale } from './heightScale.js';
 
 /**
  * High-Performance 6-Classroom System (Grade 1 - Grade 6)
@@ -431,15 +432,16 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
   const writeStudentPose = (meta, bobY = 0, headPitch = 0, headYaw = 0) => {
     const { idx, x, z, sc, seatY, isGirl, genderIdx } = meta;
 
-    // Seated shorts/hips resting squarely on chair seat (chairZ = z + 0.38, zero floating/clipping)
-    dummy.position.set(x, seatY + 0.02 + 0.06 * sc, z + 0.38);
+    // Seated shorts/hips anchored squarely onto chair seat surface (zero floating for G1, zero clipping for G6!)
+    dummy.position.set(x, seatY + 0.015 + 0.055 * sc, z + 0.38);
     dummy.rotation.set(0, Math.PI, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     instShorts.setMatrixAt(idx, dummy.matrix);
 
-    // Shoes grounded cleanly on classroom floor under desk
-    dummy.position.set(x, Y + 0.04, z + 0.10);
+    // Shoes: G6 rests solidly on floor under desk; G1 naturally sits slightly above floor matching shorter legs
+    const shoeY = Y + 0.036 * sc + Math.max(0, (1.0 - sc) * 0.09);
+    dummy.position.set(x, shoeY, z + 0.11);
     dummy.rotation.set(0, Math.PI, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
@@ -494,13 +496,14 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
   allSeats.forEach((s, i) => {
     const hScale = 0.88 + (s.grade - 1) * 0.035;
     const seatY = Y + 0.39 * hScale;
+    const seatedScale = getSeatedGradeScale(s.grade); // Strict Grade 1 (0.86x) -> Grade 6 (1.10x) progression!
     const genderIdx = s.isGirl ? gIdx++ : bIdx++;
     const meta = {
       idx: i,
       grade: s.grade,
       x: s.x,
       z: s.z,
-      sc: s.heightScale,
+      sc: seatedScale,
       seatY,
       isGirl: s.isGirl,
       genderIdx,
@@ -551,7 +554,7 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
       classroomTeachersGroup.remove(classroomTeachersGroup.children[0]);
     }
     for (const room of CLASSROOM_SPECS) {
-      const cloned = npcManager?.cloneCachedRole?.('npc_teacher', 0.98);
+      const cloned = npcManager?.cloneCachedRole?.('npc_teacher', 1.0);
       if (cloned) {
         cloned.position.set(room.centerX - 1.2, Y, -16.45);
         classroomTeachersGroup.add(cloned);

@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { getContactShadowTexture } from './textures.js';
 import { CampusPathfinder } from './pathfinding.js';
 import {
+  clampGrade,
+  getGradeTargetHeight,
+  getWalkCadenceFactor,
+  normalizeCharacterToHeight,
+  getOverheadY,
+} from './heightScale.js';
+import {
   CAMPUS_DIMS,
   CLASSROOM_SPECS,
   COLLIDERS_1F,
@@ -383,7 +390,12 @@ export class CampusPlayerController {
     );
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.y = 0.025;
+    this.contactShadow = contactShadow;
     this.playerGroup.add(contactShadow);
+
+    this.grade = 3;
+    this.actualHeight = getGradeTargetHeight(3, false);
+    this.baseModelY = 0;
 
     // Phase 1 Interactive States (Wave / Jump / Sit / Elevator Control Lock / Bubble)
     this.controlLocked = false;
@@ -402,20 +414,19 @@ export class CampusPlayerController {
     this._bindEvents();
   }
 
-  async initModel(gender = 'girl', uniformType = 'formal') {
-    await this.switchPlayerCharacter(gender, uniformType);
+  async initModel(gender = 'girl', uniformType = 'formal', grade = 3) {
+    await this.switchPlayerCharacter(gender, uniformType, grade);
   }
 
   /**
    * Seamless in-place Dual-Protagonist character swap (preserves exact X, Y, Z, floor, facing & camera!)
-   * 3-Tier Loading Priority:
-   *   1. Dedicated protagonist GLB (/models/student_player_{boy|girl}_walk.glb + _run.glb)
-   *   2. Shared campus NPC rigged GLB (/models/npcs/npc_{boy|girl}_walk.glb via SkeletonUtils.clone)
-   *   3. Detailed formal/PE uniform procedural fallback
+   * Supports Grade 1 - Grade 6 realistic height scaling (1.18m -> 1.51m) with strict shoe-sole grounding.
    */
-  async switchPlayerCharacter(gender = 'girl', uniformType = 'formal') {
+  async switchPlayerCharacter(gender = 'girl', uniformType = 'formal', grade = this.grade) {
     this.gender = gender;
     this.uniformType = uniformType;
+    this.grade = clampGrade(grade);
+    this.actualHeight = getGradeTargetHeight(this.grade, false);
 
     // Cleanly dispose previous AnimationMixer & remove previous model (zero memory leaks!)
     if (this.mixer) {
@@ -464,8 +475,22 @@ export class CampusPlayerController {
 
     this.model = res.object;
     this.isExternalModel = res.isExternal;
+    // Exact Box3 normalization to Grade 1–6 target height + guaranteed shoe-sole grounding (box.min.y === 0)
+    normalizeCharacterToHeight(this.model, this.actualHeight, {
+      centerXZ: true,
+      subtleProportion: true,
+    });
     this.baseModelScale = this.model.scale.clone();
+    this.baseModelY = this.model.position.y;
     this.playerGroup.add(this.model);
+
+    if (this.contactShadow) {
+      this.contactShadow.scale.setScalar(THREE.MathUtils.clamp(this.actualHeight / 1.30, 0.84, 1.18));
+    }
+    if (this.bubbleSprite) {
+      this.bubbleSprite.position.y = getOverheadY(this.actualHeight, 0.25);
+    }
+    this.onHeightChange?.(this.actualHeight);
 
     // Skeletal AnimationMixer setup with smooth crossFadeTo (Idle / Walk / Run)
     this.actions = {};
@@ -1064,15 +1089,16 @@ export class CampusPlayerController {
     this._targetQuat.setFromAxisAngle(this._upVec, this.facingYaw);
     this.playerGroup.quaternion.slerp(this._targetQuat, Math.min(1, dt * 12));
 
-    // Character skeletal / procedural walking animation synchronized with actual ground speed
+    // Character skeletal / procedural walking animation synchronized with actual ground speed & grade cadence
+    const cadence = getWalkCadenceFactor(this.actualHeight);
     if (this.mixer) {
       if (isMoving && actualSpeed > 0.2) {
         const wantRun = isRunning && !!this.actions.run;
         this._switchAnim(wantRun ? 'run' : 'walk', 0.18);
         if (wantRun && this.actions.run) {
-          this.actions.run.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 4.2, 0.75, 1.65));
+          this.actions.run.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 4.2, 0.75, 1.65) * cadence);
         } else if (this.actions.walk) {
-          this.actions.walk.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 2.6, 0.55, 1.85));
+          this.actions.walk.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 2.6, 0.55, 1.85) * cadence);
         }
       } else {
         this._switchAnim('idle', 0.22);
@@ -1081,7 +1107,7 @@ export class CampusPlayerController {
     } else if (this.model && this.model.userData.rig) {
       const rig = this.model.userData.rig;
       if (isMoving && actualSpeed > 0.2) {
-        this.walkPhase += dt * actualSpeed * 2.3;
+        this.walkPhase += dt * actualSpeed * 2.3 * cadence;
         const swing = Math.sin(this.walkPhase) * (isRunning ? 0.68 : 0.5);
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
@@ -1135,7 +1161,7 @@ export class CampusPlayerController {
         }
       }
 
-      this.model.position.y = modelY;
+      this.model.position.y = (this.baseModelY || 0) + modelY;
       if (this.baseModelScale) {
         this.model.scale.set(
           this.baseModelScale.x,
@@ -1145,7 +1171,7 @@ export class CampusPlayerController {
       }
       this.model.rotation.z = tiltZ;
       if (this.bubbleSprite) {
-        this.bubbleSprite.position.y = 1.78 + modelY;
+        this.bubbleSprite.position.y = getOverheadY(this.actualHeight, 0.25) + modelY;
       }
     }
 
@@ -1163,7 +1189,8 @@ export class CampusPlayerController {
     const smooth = Math.min(1, dt * 8.5);
     if (this.cameraMode === 'follow') {
       const p = this.playerGroup.position;
-      const target = new THREE.Vector3(p.x, p.y + 1.45, p.z);
+      const lookY = Math.max(1.12, (this.actualHeight || 1.30) * 1.06);
+      const target = new THREE.Vector3(p.x, p.y + lookY, p.z);
       const horizDist = Math.cos(this.camPitch) * this.camDistance;
       const desiredPos = new THREE.Vector3(
         target.x + Math.sin(this.camYaw) * horizDist,

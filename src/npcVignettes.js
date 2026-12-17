@@ -253,13 +253,17 @@ export class CampusNPCVignettes {
     return p === 'RECESS' || p === 'MORNING' || p === 'DISMISSAL';
   }
 
-  _borrowNpc(roleType, usedSet) {
+  _borrowNpc(roleType, usedSet, gradeRange = null) {
     const pool = roleType === 'teacher' ? this.npcManager.teachers : this.npcManager.students;
     for (const npc of pool) {
       if (!npc || !npc.active || !npc.root.visible) continue;
       if (npc.dialoguePaused || npc.vignetteLocked || usedSet.has(npc)) continue;
       // Don't interrupt active tag-chase or soccer players
       if (npc.state === 'STATE_RUN_CHASE' || npc.state === 'STATE_FOOTBALL') continue;
+      if (gradeRange && roleType === 'student') {
+        const g = npc.grade || 3;
+        if (g < gradeRange[0] || g > gradeRange[1]) continue;
+      }
       return npc;
     }
     return null;
@@ -269,7 +273,7 @@ export class CampusNPCVignettes {
     for (const npc of v.npcs) {
       npc.vignetteLocked = false;
       if (npc.model) {
-        npc.model.position.y = 0;
+        npc.model.position.y = npc.baseModelY ?? 0;
         npc.model.rotation.x = 0;
       }
     }
@@ -294,10 +298,13 @@ export class CampusNPCVignettes {
       if (activeIds.has(spec.id)) continue;
 
       const used = new Set();
-      const npcA = this._borrowNpc(spec.roles[0], used);
+      // For "stairs_buddy" (高年級帶低年級行樓梯), strictly pair Grade 5/6 senior with Grade 1/2 junior!
+      const rangeA = spec.id === 'stairs_buddy' ? [5, 6] : null;
+      const rangeB = spec.id === 'stairs_buddy' ? [1, 2] : null;
+      const npcA = this._borrowNpc(spec.roles[0], used, rangeA);
       if (!npcA) continue;
       used.add(npcA);
-      const npcB = this._borrowNpc(spec.roles[1], used);
+      const npcB = this._borrowNpc(spec.roles[1], used, rangeB);
       if (!npcB) continue;
 
       this.nextCatalogIdx = (this.nextCatalogIdx + attempt + 1) % VIGNETTE_CATALOG.length;

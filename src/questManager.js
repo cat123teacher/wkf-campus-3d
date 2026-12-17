@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { playSoftChime } from './gameState.js';
+import { getOverheadY } from './heightScale.js';
 
 /**
  * NPC 隨機幫手小任務系統 (Phase 2)
@@ -330,7 +331,8 @@ export class CampusQuestManager {
         return;
       }
       const p = this.offerNpc.root.position;
-      this.markSprite.position.set(p.x, p.y + 2.15 + Math.sin(elapsed * 5.2) * 0.14, p.z);
+      const markerBaseY = getOverheadY(this.offerNpc.actualHeight, this.offerNpc.tag ? 0.62 : 0.34);
+      this.markSprite.position.set(p.x, p.y + markerBaseY + Math.sin(elapsed * 5.2) * 0.12, p.z);
       this.markSprite.visible = true;
       return;
     }
@@ -362,7 +364,8 @@ export class CampusQuestManager {
             return;
           }
           goalPos = giverNpc.root.position;
-          this.markSprite.position.set(goalPos.x, goalPos.y + 2.15 + Math.sin(elapsed * 6) * 0.14, goalPos.z);
+          const giverMarkerY = getOverheadY(giverNpc.actualHeight, giverNpc.tag ? 0.62 : 0.34);
+          this.markSprite.position.set(goalPos.x, goalPos.y + giverMarkerY + Math.sin(elapsed * 6) * 0.12, goalPos.z);
           this.markSprite.visible = true;
           if (
             Math.abs(playerPos.y - goalPos.y) <= 1.8 &&

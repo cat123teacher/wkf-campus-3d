@@ -47,9 +47,15 @@ export class CampusAccessorySystem {
     this.player = playerController;
     this.gameState = gameState;
 
-    // Container inside playerGroup (survives switchPlayerCharacter!)
+    // Container inside playerGroup (survives switchPlayerCharacter & auto-scales with Grade 1-6 height!)
     this.attachGroup = new THREE.Group();
     this.player.playerGroup.add(this.attachGroup);
+    const syncAttachHeight = (h) => {
+      const ratio = (Number(h) || this.player.actualHeight || 1.28) / 1.28;
+      this.attachGroup.scale.setScalar(ratio);
+    };
+    syncAttachHeight(this.player.actualHeight);
+    this.player.onHeightChange = syncAttachHeight;
 
     this.meshes = {};
     this._buildProceduralAccessories();

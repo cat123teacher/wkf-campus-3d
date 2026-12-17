@@ -3314,3 +3314,56 @@ body.photo-mode #nav-backdrop {
     display: none;
   }
 }
+
+/* Grade 1 - Grade 6 Protagonist Height Selector in Character Modal */
+.grade-select-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.grade-select-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  padding: 0 2px;
+}
+
+.grade-height-hint {
+  color: #2563eb;
+  font-weight: 800;
+}
+
+.grade-toggle {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.grade-btn {
+  height: 34px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.grade-btn:hover {
+  border-color: #3b82f6;
+  background: #eff6ff;
+}
+
+.grade-btn.active {
+  background: linear-gradient(135deg, #2563eb, #6b3fa0);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.32);
+}
