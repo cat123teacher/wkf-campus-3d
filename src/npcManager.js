@@ -698,18 +698,25 @@ export class CampusNPCManager {
   setSchedulePeriod(periodId) {
     this.currentPeriod = periodId;
 
-    // Reset all NPCs
+    // Reset all NPCs cleanly (never leave vignetteLocked / dialoguePaused / poseFrozen stuck across periods!)
     for (const npc of this.npcs) {
       npc.active = false;
       npc.bookProp.visible = false;
       npc.chaseTarget = null;
       npc.poseFrozen = false;
+      npc.vignetteLocked = false;
+      npc.dialoguePaused = false;
+      npc.tagPauseTimer = 0;
       npc.route = [];
       npc.routeIdx = 0;
       npc.bubbleText = '';
       npc.bubbleTimer = 0;
       npc.bubbleSprite.visible = false;
       npc.slowdownTimer = 0;
+      if (npc.model) {
+        npc.model.position.y = 0;
+        npc.model.rotation.x = 0;
+      }
     }
 
     const place = (npc, x, y, z, yaw = 0) => {
@@ -1654,25 +1661,19 @@ export class CampusNPCManager {
       }
 
       // Animation LOD & Static Attention Pose Optimization:
-      // During ASSEMBLY standing at attention, apply natural arms-down pose ONCE then pause mixer.update()!
+      // During ASSEMBLY standing at attention, settle cleanly into frame-0 upright standing idle ONCE then pause mixer!
       if (this.currentPeriod === 'ASSEMBLY' && npc.state === 'STATE_QUEUE') {
         if (!npc.poseFrozen) {
           npc.poseFrozen = true;
-          if (npc.mixer && npc.walkAction) {
-            // Sample a natural arms-down mid-cycle walk frame instead of rigid wide A-pose
-            npc.walkAction.time = 0.22;
+          if (npc.mixer && npc.idleAction) {
+            if (npc.walkAction) npc.walkAction.setEffectiveWeight(0);
+            npc.idleAction.reset();
+            npc.idleAction.enabled = true;
+            npc.idleAction.setEffectiveWeight(1);
+            npc.idleAction.play();
+            npc.activeAnim = 'idle';
             npc.mixer.update(0.016);
           }
-          // Gently relax shoulder bones downward for solemn attention posture
-          npc.model.traverse((b) => {
-            if (!b.isBone) return;
-            const n = b.name.toLowerCase();
-            if ((n.includes('leftarm') || n.includes('upperarm_l') || n.includes('arm_l')) && !n.includes('fore')) {
-              b.rotation.z = Math.max(b.rotation.z, 0.95);
-            } else if ((n.includes('rightarm') || n.includes('upperarm_r') || n.includes('arm_r')) && !n.includes('fore')) {
-              b.rotation.z = Math.min(b.rotation.z, -0.95);
-            }
-          });
         }
         continue;
       }
@@ -1840,6 +1841,9 @@ export class CampusNPCManager {
       const s = this.students[i];
       if (!s || !s.active) continue;
       const r = returnRoutes[i % returnRoutes.length];
+      s.poseFrozen = false;
+      s.vignetteLocked = false;
+      s.dialoguePaused = false;
       s.state = 'STATE_PATROL';
       s.speed = 1.65;
       s.route = r;
