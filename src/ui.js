@@ -760,9 +760,26 @@ export class CampusUI {
       }
     }
 
-    // 3. Sync Sit Button Highlight & Dynamic Bottom-Right Interact Button (2.5m proximity)
+    // 3. Sync Sit Button Highlight (lights up when within 2.0m of an empty classroom chair or bench!)
+    const nearSeat = !this.player.isSitting ? this.player.getNearestSeat(2.0) : null;
     if (this.btnSitEl) {
       this.btnSitEl.classList.toggle('active', !!this.player.isSitting);
+      this.btnSitEl.classList.toggle('seat-ready', !!nearSeat);
+      const hintBadge = document.getElementById('sit-ready-hint');
+      if (hintBadge) {
+        if (this.player.isSitting) {
+          hintBadge.textContent = '起身';
+          hintBadge.classList.remove('hidden');
+        } else if (nearSeat) {
+          hintBadge.textContent =
+            nearSeat.type === 'classroom_chair' || nearSeat.type === 'teacher_chair'
+              ? '坐低上堂'
+              : '坐低休息';
+          hintBadge.classList.remove('hidden');
+        } else {
+          hintBadge.classList.add('hidden');
+        }
+      }
     }
 
     if (this.gameState) {
@@ -785,15 +802,16 @@ export class CampusUI {
         bestInteract = propCandidate;
       } else if (talkCandidate) {
         bestInteract = talkCandidate;
-      } else if (!this.player.isSitting) {
-        const seat = this.player.getNearestSeat(2.5);
-        if (seat) {
-          bestInteract = {
-            id: seat.id,
-            label: `🪑 坐下（${seat.label}）`,
-            onInteract: () => this.player.sitAt(seat),
-          };
-        }
+      } else if (nearSeat) {
+        const verb =
+          nearSeat.type === 'classroom_chair' || nearSeat.type === 'teacher_chair'
+            ? '坐低上堂'
+            : '坐下';
+        bestInteract = {
+          id: nearSeat.id,
+          label: `🪑 ${verb}（${nearSeat.label}）`,
+          onInteract: () => this.player.sitAt(nearSeat),
+        };
       }
       this.gameState.setActiveInteract(bestInteract);
     }

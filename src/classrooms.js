@@ -202,6 +202,7 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
   // Per-room South corridor wall (1.6m open door + half-height wall + clear viewing glass + 3D doorplate),
   // Interactive Whiteboard, Teacher Podium & Chair, Back Lockers & Bulletin Board
   const allSeats = [];
+  const interactiveSeats = [];
   for (const room of CLASSROOM_SPECS) {
     const zSouth = room.maxZ; // -10.0
 
@@ -251,11 +252,44 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     bBoard.position.set(room.maxX - 0.14, Y + 1.75, room.centerZ);
     classroomsGroup.add(bBoard);
 
-    // Collect 32 seats for this classroom
+    // Collect 32 seats for this classroom (reserve 2 aisle-side seats as permanently empty for the player!)
+    const hScaleRoom = 0.88 + (room.grade - 1) * 0.035;
+    const seatSurfaceWorldY = Number((Y + 0.39 * hScaleRoom).toFixed(3));
     const roomSeats = getClassroomSeatLayout(room);
     for (const s of roomSeats) {
-      allSeats.push({ ...s, grade: room.grade, heightScale: room.heightScale });
+      const isReservedA = s.row === 3 && s.pair === 0 && s.seatIndex % 2 === 1; // Back-left aisle right inside doorway!
+      const isReservedB = s.row === 0 && s.pair === 1 && s.seatIndex % 2 === 1; // Front-center aisle near whiteboard!
+      const reservedEmpty = isReservedA || isReservedB;
+      allSeats.push({ ...s, grade: room.grade, heightScale: room.heightScale, reservedEmpty });
+      if (reservedEmpty) {
+        interactiveSeats.push({
+          id: `g${room.grade}-chair-${isReservedA ? 'a' : 'b'}`,
+          x: Number(s.x.toFixed(3)),
+          y: seatSurfaceWorldY,
+          floorY: Y,
+          z: Number((s.z + 0.38).toFixed(3)),
+          facingYaw: Math.PI, // Facing North (-Z) whiteboard
+          floor: '1F',
+          type: 'classroom_chair',
+          label: `Grade ${room.grade} 課室空位`,
+          grade: room.grade,
+        });
+      }
     }
+
+    // Also register the Teacher Podium Chair (facing South toward students)
+    interactiveSeats.push({
+      id: `g${room.grade}-teacher-chair`,
+      x: Number((room.centerX - 2.4).toFixed(3)),
+      y: Number((Y + 0.48).toFixed(3)),
+      floorY: Y,
+      z: -17.0,
+      facingYaw: 0, // Facing South (+Z) toward students
+      floor: '1F',
+      type: 'teacher_chair',
+      label: `Grade ${room.grade} 講台老師椅`,
+      grade: room.grade,
+    });
   }
 
   // Optional showcase Meshy AI desk_set.glb check (only used for instancing if lightweight; otherwise crisp PBR InstancedMesh)
@@ -511,6 +545,7 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
       df: build.depthFactor,
       seatY,
       isGirl: s.isGirl,
+      reservedEmpty: !!s.reservedEmpty,
       genderIdx,
       phase: (i * 1.73) % (Math.PI * 2),
     };
@@ -581,7 +616,7 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
 
   const setStudentVisibilityMatrix = (meta, bobY = 0, headPitch = 0, headYaw = 0, raiseHand = false) => {
     if (!meta.present) {
-      // Scale to 0 to hide absent students cleanly during RECESS / MORNING / DISMISSAL
+      // Scale to 0 to hide absent or reserved-empty-chair students cleanly (and hide backpack on reserved empty seats!)
       dummy.position.set(meta.x, Y - 5, meta.z);
       dummy.scale.setScalar(0.0001);
       dummy.updateMatrix();
@@ -590,6 +625,9 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
       instTorso.setMatrixAt(meta.idx, dummy.matrix);
       instHead.setMatrixAt(meta.idx, dummy.matrix);
       instRaisedArm.setMatrixAt(meta.idx, dummy.matrix);
+      if (meta.reservedEmpty) {
+        instBag.setMatrixAt(meta.idx, dummy.matrix);
+      }
       if (!meta.isGirl) {
         instBoyHair.setMatrixAt(meta.genderIdx, dummy.matrix);
       } else {
@@ -620,9 +658,11 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     currentSchedulePeriod = periodId;
     classroomTeachersGroup.visible = periodId === 'CLASS';
 
-    // Occupancy ratio: CLASS 100%, ASSEMBLY 0% (whole school at soccer pitch), RECESS ~25%, MORNING ~35%, DISMISSAL ~20%
+    // Occupancy ratio: CLASS 100% (except 2 reserved empty player seats per room!), ASSEMBLY 0%, RECESS ~25%, MORNING ~35%, DISMISSAL ~20%
     for (const m of studentMeta) {
-      if (periodId === 'CLASS') {
+      if (m.reservedEmpty) {
+        m.present = false;
+      } else if (periodId === 'CLASS') {
         m.present = true;
       } else if (periodId === 'ASSEMBLY') {
         m.present = false;
@@ -723,5 +763,5 @@ export async function buildGradeClassrooms(f1Group, mats, modelLoader, walkableM
     tableRows,
   };
 
-  return { classroomsGroup, update, setSchedulePeriod, attachCachedTeacherGLBs, stats };
+  return { classroomsGroup, update, setSchedulePeriod, attachCachedTeacherGLBs, stats, interactiveSeats };
 }

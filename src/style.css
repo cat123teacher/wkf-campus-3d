@@ -3397,3 +3397,36 @@ body.photo-mode #nav-backdrop {
   color: #ffffff;
   box-shadow: 0 3px 10px rgba(107, 63, 160, 0.3);
 }
+
+/* Sit Button Proximity Highlight & "坐低上堂" Pill */
+.sit-btn-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sit-ready-hint {
+  position: absolute;
+  right: calc(100% + 8px);
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.84);
+  color: #fef08a;
+  font-size: 11.5px;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  pointer-events: none;
+}
+
+.action-circle-btn.seat-ready {
+  border-color: #facc15 !important;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45), 0 6px 18px rgba(37, 99, 235, 0.35) !important;
+  animation: sitReadyPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes sitReadyPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}

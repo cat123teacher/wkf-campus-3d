@@ -22,37 +22,21 @@ import {
 } from './campusConfig.js';
 
 /**
- * Interactive seating spots across G/F Atrium benches, 1/F Library reading corners & Grade 1-6 classrooms
+ * Base outdoor & common-area seating spots (1/F Grade 1-6 classroom empty chairs
+ * are dynamically registered from classrooms.js via registerInteractiveSeats!)
  */
-const SEAT_SPOTS = [
+const BASE_SEAT_SPOTS = [
   // G/F Atrium Plaza planter benches
-  { id: 'atrium-bench-1', floor: 'GF', label: '中庭長椅', pos: [22.0, 0, -20.2], yaw: 0 },
-  { id: 'atrium-bench-2', floor: 'GF', label: '中庭長椅', pos: [36.5, 0, -20.2], yaw: 0 },
-  { id: 'atrium-bench-3', floor: 'GF', label: '中庭長椅', pos: [22.0, 0, -28.2], yaw: Math.PI },
-  { id: 'atrium-bench-4', floor: 'GF', label: '中庭長椅', pos: [36.5, 0, -28.2], yaw: Math.PI },
+  { id: 'atrium-bench-1', floor: 'GF', type: 'bench', label: '中庭長椅', x: 22.0, y: 0.46, floorY: 0, z: -20.2, facingYaw: 0 },
+  { id: 'atrium-bench-2', floor: 'GF', type: 'bench', label: '中庭長椅', x: 36.5, y: 0.46, floorY: 0, z: -20.2, facingYaw: 0 },
+  { id: 'atrium-bench-3', floor: 'GF', type: 'bench', label: '中庭長椅', x: 22.0, y: 0.46, floorY: 0, z: -28.2, facingYaw: Math.PI },
+  { id: 'atrium-bench-4', floor: 'GF', type: 'bench', label: '中庭長椅', x: 36.5, y: 0.46, floorY: 0, z: -28.2, facingYaw: Math.PI },
   // 1/F Primary School Library reading corners
-  { id: 'lib-seat-1', floor: '1F', label: '圖書館閱讀角', pos: [18.0, 4.2, -35.2], yaw: Math.PI },
-  { id: 'lib-seat-2', floor: '1F', label: '圖書館閱讀角', pos: [20.5, 4.2, -36.8], yaw: Math.PI },
-  { id: 'lib-seat-3', floor: '1F', label: '圖書館閱讀角', pos: [23.2, 4.2, -35.0], yaw: -Math.PI / 2 },
+  { id: 'lib-seat-1', floor: '1F', type: 'bench', label: '圖書館閱讀角', x: 18.0, y: 4.65, floorY: 4.2, z: -35.2, facingYaw: Math.PI },
+  { id: 'lib-seat-2', floor: '1F', type: 'bench', label: '圖書館閱讀角', x: 20.5, y: 4.65, floorY: 4.2, z: -36.8, facingYaw: Math.PI },
+  { id: 'lib-seat-3', floor: '1F', type: 'bench', label: '圖書館閱讀角', x: 23.2, y: 4.65, floorY: 4.2, z: -35.0, facingYaw: -Math.PI / 2 },
   // 1/F Atrium ring resting spot
-  { id: 'ring-bench-1', floor: '1F', label: '中庭迴廊休憩座', pos: [26.0, 4.2, -29.2], yaw: 0 },
-  // 1/F Grade 1 - Grade 6 Classroom accessible seats (front & aisle seats facing North whiteboard)
-  ...CLASSROOM_SPECS.flatMap((room) => [
-    {
-      id: `g${room.grade}-seat-a`,
-      floor: '1F',
-      label: `${room.name} 課室座位`,
-      pos: [room.minX + 1.85, 4.2, room.centerZ + 0.5],
-      yaw: Math.PI,
-    },
-    {
-      id: `g${room.grade}-seat-b`,
-      floor: '1F',
-      label: `${room.name} 課室座位`,
-      pos: [room.centerX, 4.2, room.centerZ - 1.9],
-      yaw: Math.PI,
-    },
-  ]),
+  { id: 'ring-bench-1', floor: '1F', type: 'bench', label: '中庭迴廊休憩座', x: 26.0, y: 4.65, floorY: 4.2, z: -29.2, facingYaw: 0 },
 ];
 
 function createPlayerBubbleSprite() {
@@ -412,6 +396,10 @@ export class CampusPlayerController {
     this.landBounceTimer = 0;
     this.isSitting = false;
     this.activeSeat = null;
+    this.preSitPos = null;
+    this._seatedBones = null;
+    this._savedBoneQuats = null;
+    this.interactiveSeats = [...BASE_SEAT_SPOTS];
     this.bubbleTimer = 0;
     this.bubbleSprite = createPlayerBubbleSprite();
     this.playerGroup.add(this.bubbleSprite);
@@ -498,6 +486,8 @@ export class CampusPlayerController {
     });
     this.baseModelScale = this.model.scale.clone();
     this.baseModelY = this.model.position.y;
+    this.baseModelZ = this.model.position.z;
+    this._cacheSeatedBones();
     this.playerGroup.add(this.model);
 
     if (this.contactShadow) {
@@ -751,15 +741,75 @@ export class CampusPlayerController {
     return true;
   }
 
-  getNearestSeat(maxDist = 2.6) {
+  registerInteractiveSeats(seats) {
+    if (!Array.isArray(seats) || !seats.length) return;
+    const existingIds = new Set(this.interactiveSeats.map((s) => s.id));
+    for (const s of seats) {
+      if (s && s.id && !existingIds.has(s.id)) {
+        this.interactiveSeats.push(s);
+        existingIds.add(s.id);
+      }
+    }
+  }
+
+  _cacheSeatedBones() {
+    this._seatedBones = { upLegs: [], lowerLegs: [] };
+    this._savedBoneQuats = null;
+    if (!this.model) return;
+    this.model.traverse((obj) => {
+      if (!obj.isBone) return;
+      const n = (obj.name || '').toLowerCase();
+      if (n.includes('upleg') || n.includes('thigh')) {
+        this._seatedBones.upLegs.push(obj);
+      } else if (
+        (n.includes('leg') && !n.includes('upleg')) ||
+        n.includes('shin') ||
+        n.includes('calf')
+      ) {
+        this._seatedBones.lowerLegs.push(obj);
+      }
+    });
+  }
+
+  _applySeatedBonePose() {
+    if (!this._seatedBones) return;
+    if (!this._savedBoneQuats) {
+      this._savedBoneQuats = new Map();
+      for (const b of [...this._seatedBones.upLegs, ...this._seatedBones.lowerLegs]) {
+        this._savedBoneQuats.set(b, b.quaternion.clone());
+      }
+    }
+    // In Meshy/Mixamo rigs, +X on UpLeg lifts thighs FORWARD along the seat,
+    // and +X on Leg bends knees DOWNWARD so shins & shoes hang cleanly beneath the desk!
+    for (const b of this._seatedBones.upLegs) {
+      b.rotation.x = 1.32;
+    }
+    for (const b of this._seatedBones.lowerLegs) {
+      b.rotation.x = 1.32;
+    }
+  }
+
+  _restoreSeatedBonePose() {
+    if (this._savedBoneQuats) {
+      for (const [b, q] of this._savedBoneQuats.entries()) {
+        b.quaternion.copy(q);
+      }
+      this._savedBoneQuats = null;
+    }
+  }
+
+  getNearestSeat(maxDist = 2.0) {
     if (this.controlLocked) return null;
     const p = this.playerGroup.position;
     let best = null;
-    let bestDist = maxDist;
-    for (const seat of SEAT_SPOTS) {
-      if (Math.abs(p.y - seat.pos[1]) > 1.3) continue;
-      const d = Math.hypot(p.x - seat.pos[0], p.z - seat.pos[2]);
-      if (d < bestDist) {
+    let bestDist = Infinity;
+    for (const seat of this.interactiveSeats) {
+      const seatFloorY = seat.floorY ?? seat.y ?? 0;
+      if (Math.abs(p.y - seatFloorY) >= 1.8) continue;
+      const isClassroom = seat.type === 'classroom_chair' || seat.type === 'teacher_chair';
+      const limit = isClassroom ? Math.max(maxDist, 2.0) : Math.max(maxDist, 2.4);
+      const d = Math.hypot(p.x - seat.x, p.z - seat.z);
+      if (d <= limit && d < bestDist) {
         bestDist = d;
         best = { ...seat, dist: d };
       }
@@ -769,12 +819,25 @@ export class CampusPlayerController {
 
   sitAt(seat) {
     if (!seat || this.controlLocked) return false;
+    // Save safe walkable aisle position BEFORE sitting so standUp never gets stuck in desks!
+    if (!this.isSitting) {
+      this.preSitPos = this.playerGroup.position.clone();
+    }
     this.clearWaypoints();
     this.isSitting = true;
     this.activeSeat = seat;
-    this.playerGroup.position.set(seat.pos[0], seat.pos[1], seat.pos[2]);
-    this.facingYaw = seat.yaw;
-    this.showBubble('📖 休息／上課中', 999);
+    const floorY = seat.floorY ?? 0;
+    this.playerGroup.position.set(seat.x, floorY, seat.z);
+    this.facingYaw = seat.facingYaw ?? Math.PI;
+    this._targetQuat.setFromAxisAngle(this._upVec, this.facingYaw);
+    this.playerGroup.quaternion.copy(this._targetQuat);
+    const bubbleMsg =
+      seat.type === 'classroom_chair'
+        ? '📖 上課中（推動方向桿可起身）'
+        : seat.type === 'teacher_chair'
+        ? '👩‍🏫 小老師講課中！'
+        : '📖 休息中';
+    this.showBubble(bubbleMsg, 999);
     return true;
   }
 
@@ -782,8 +845,15 @@ export class CampusPlayerController {
     if (!this.isSitting) return;
     this.isSitting = false;
     this.activeSeat = null;
+    this._restoreSeatedBonePose();
+    // Safely return to pre-sit walkable aisle coordinates so player never clips desks!
+    if (this.preSitPos) {
+      this.playerGroup.position.copy(this.preSitPos);
+      this.preSitPos = null;
+    }
     if (this.model) {
-      this.model.position.y = 0;
+      this.model.position.y = this.baseModelY || 0;
+      this.model.position.z = this.baseModelZ || 0;
       this.model.rotation.x = 0;
     }
     if (this.bubbleSprite) {
@@ -798,11 +868,11 @@ export class CampusPlayerController {
       this.standUp();
       return true;
     }
-    const seat = this.getNearestSeat(2.8);
+    const seat = this.getNearestSeat(2.0);
     if (seat) {
       return this.sitAt(seat);
     }
-    this.showBubble('走近長椅、圖書館或課室即可坐下！', 2.4);
+    this.showBubble('走近課室空位或長椅再按坐下', 2.4);
     return false;
   }
 
@@ -1122,9 +1192,18 @@ export class CampusPlayerController {
         this._switchAnim('idle', 0.22);
       }
       this.mixer.update(dt);
+      if (this.isSitting) {
+        this._applySeatedBonePose();
+      }
     } else if (this.model && this.model.userData.rig) {
       const rig = this.model.userData.rig;
-      if (isMoving && actualSpeed > 0.2) {
+      if (this.isSitting) {
+        rig.leftLeg.rotation.x = -1.35;
+        rig.rightLeg.rotation.x = -1.35;
+        rig.leftArm.rotation.x = -0.35;
+        rig.rightArm.rotation.x = -0.35;
+        rig.bodyGroup.position.y = (rig.baseY ?? 0.74) - 0.14;
+      } else if (isMoving && actualSpeed > 0.2) {
         this.walkPhase += dt * actualSpeed * 2.3 * cadence;
         const swing = Math.sin(this.walkPhase) * (isRunning ? 0.68 : 0.5);
         rig.leftLeg.rotation.x = swing;
@@ -1166,8 +1245,10 @@ export class CampusPlayerController {
         this.landBounceTimer = Math.max(0, this.landBounceTimer - dt);
         const bp = this.landBounceTimer / 0.16;
         scaleYFactor = 1 - Math.sin(bp * Math.PI) * 0.1;
-      } else if (this.isSitting) {
-        modelY = -0.24;
+      } else if (this.isSitting && this.activeSeat) {
+        // Compute hip-to-seat drop cleanly for any Grade 1-6 height (1.18m..1.51m)
+        const seatLocalY = Math.max(0.32, (this.activeSeat.y ?? 0.42) - (this.activeSeat.floorY ?? 0));
+        modelY = THREE.MathUtils.clamp(seatLocalY - (this.actualHeight || 1.30) * 0.46, -0.34, -0.10);
       }
 
       if (this.waveTimer > 0) {
@@ -1180,6 +1261,12 @@ export class CampusPlayerController {
       }
 
       this.model.position.y = (this.baseModelY || 0) + modelY;
+      // Subtle front/back offset when seated so chubby/slim builds fit cleanly under desk
+      this.model.position.z =
+        (this.baseModelZ || 0) +
+        (this.isSitting && this.activeSeat?.type === 'classroom_chair'
+          ? -0.02 - (this.depthFactor - 1.0) * 0.06
+          : 0);
       if (this.baseModelScale) {
         this.model.scale.set(
           this.baseModelScale.x,

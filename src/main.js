@@ -168,6 +168,9 @@ async function bootstrap() {
     modelLoader,
     walkableMeshes,
   });
+  if (classroomsSystem?.interactiveSeats?.length) {
+    playerController.registerInteractiveSeats(classroomsSystem.interactiveSeats);
+  }
 
   // Load previously saved character preference from localStorage (defaults to girl formal G3 standard)
   let savedProfile = { gender: 'girl', uniform: 'formal', grade: 3, build: 'standard', name: '' };
