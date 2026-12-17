@@ -485,6 +485,7 @@ export class CampusPlayerController {
       depthFactor: this.depthFactor,
     });
     this.baseModelScale = this.model.scale.clone();
+    this.baseModelX = this.model.position.x;
     this.baseModelY = this.model.position.y;
     this.baseModelZ = this.model.position.z;
     this._cacheSeatedBones();
@@ -753,48 +754,168 @@ export class CampusPlayerController {
   }
 
   _cacheSeatedBones() {
-    this._seatedBones = { upLegs: [], lowerLegs: [] };
-    this._savedBoneQuats = null;
+    this._allBones = [];
+    this._legChains = [];
+    this._seatedModelY = null;
     if (!this.model) return;
+
+    const findChain = (sideKey) => {
+      let upLeg = null;
+      let lowerLeg = null;
+      let foot = null;
+      this.model.traverse((obj) => {
+        if (!obj.isBone) return;
+        const n = (obj.name || '').toLowerCase();
+        const isSide =
+          sideKey === 'left'
+            ? n.includes('left') || n.endsWith('_l') || n.endsWith('.l') || n.includes('_l_')
+            : n.includes('right') || n.endsWith('_r') || n.endsWith('.r') || n.includes('_r_');
+        if (!isSide) return;
+        if (n.includes('upleg') || n.includes('thigh')) upLeg = obj;
+        else if ((n.includes('leg') && !n.includes('upleg')) || n.includes('shin') || n.includes('calf'))
+          lowerLeg = obj;
+        else if (n.includes('foot') || n.includes('ankle')) foot = obj;
+      });
+      if (upLeg && lowerLeg) {
+        if (!foot && lowerLeg.children.length > 0) {
+          foot = lowerLeg.children.find((c) => c.isBone) || lowerLeg.children[0];
+        }
+        return { upLeg, lowerLeg, foot };
+      }
+      return null;
+    };
+
     this.model.traverse((obj) => {
       if (!obj.isBone) return;
-      const n = (obj.name || '').toLowerCase();
-      if (n.includes('upleg') || n.includes('thigh')) {
-        this._seatedBones.upLegs.push(obj);
-      } else if (
-        (n.includes('leg') && !n.includes('upleg')) ||
-        n.includes('shin') ||
-        n.includes('calf')
-      ) {
-        this._seatedBones.lowerLegs.push(obj);
-      }
+      obj.userData.restQuat = obj.quaternion.clone();
+      obj.userData.restPos = obj.position.clone();
+      this._allBones.push(obj);
     });
+
+    const left = findChain('left');
+    const right = findChain('right');
+    if (left) this._legChains.push(left);
+    if (right) this._legChains.push(right);
   }
 
-  _applySeatedBonePose() {
-    if (!this._seatedBones) return;
-    if (!this._savedBoneQuats) {
-      this._savedBoneQuats = new Map();
-      for (const b of [...this._seatedBones.upLegs, ...this._seatedBones.lowerLegs]) {
-        this._savedBoneQuats.set(b, b.quaternion.clone());
-      }
-    }
-    // In Meshy/Mixamo rigs, +X on UpLeg lifts thighs FORWARD along the seat,
-    // and +X on Leg bends knees DOWNWARD so shins & shoes hang cleanly beneath the desk!
-    for (const b of this._seatedBones.upLegs) {
-      b.rotation.x = 1.32;
-    }
-    for (const b of this._seatedBones.lowerLegs) {
-      b.rotation.x = 1.32;
+  _restoreRestPose() {
+    if (!this._allBones) return;
+    for (const b of this._allBones) {
+      if (b.userData.restQuat) b.quaternion.copy(b.userData.restQuat);
+      if (b.userData.restPos) b.position.copy(b.userData.restPos);
     }
   }
 
-  _restoreSeatedBonePose() {
-    if (this._savedBoneQuats) {
-      for (const [b, q] of this._savedBoneQuats.entries()) {
-        b.quaternion.copy(q);
+  /**
+   * Rotates a bone around a world-space axis by angleRad ON TOP OF its cached Rest Pose
+   * (converts worldAxis into bone.parent local space via inverse parentWorldQuaternion -> zero Euler gimbal/inversion bugs!).
+   */
+  _applyWorldAxisRotation(bone, worldAxis, angleRad) {
+    if (!bone || !bone.parent || !bone.userData.restQuat) return;
+    bone.quaternion.copy(bone.userData.restQuat);
+    bone.parent.updateMatrixWorld(true);
+    const parentWorldQ = new THREE.Quaternion();
+    bone.parent.getWorldQuaternion(parentWorldQ);
+    const localAxis = worldAxis.clone().applyQuaternion(parentWorldQ.invert()).normalize();
+    const deltaQ = new THREE.Quaternion().setFromAxisAngle(localAxis, angleRad);
+    bone.quaternion.premultiply(deltaQ);
+  }
+
+  /**
+   * Auto-validated seated skeletal pose:
+   * 1. Restores clean Rest Pose (never tilts Hips/Spine/Head).
+   * 2. Tests ±82° on each UpLeg around character's right axis and auto-selects the sign
+   *    that places the knee strictly IN FRONT of the hip (dot(knee - hip, charFwd) > 0).
+   * 3. Tests ±85° on each LowerLeg around character's right axis and auto-selects the sign
+   *    that places the foot strictly BELOW the knee (lowest footWorldY -> NEVER feet-in-air!).
+   * 4. Measures resulting hip world Y and snaps thighs cleanly onto seatSurfaceWorldY.
+   */
+  _poseSeatedSkeleton(seat) {
+    if (!this.model) return;
+
+    // Reset model transform & full skeleton to clean Rest Pose first
+    this._restoreRestPose();
+    this.model.position.set(this.baseModelX || 0, this.baseModelY || 0, this.baseModelZ || 0);
+    this.model.rotation.set(0, 0, 0);
+    this.playerGroup.updateMatrixWorld(true);
+
+    if (this._legChains && this._legChains.length > 0) {
+      const charFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.playerGroup.quaternion).normalize();
+      const charRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.playerGroup.quaternion).normalize();
+      const hipPos = new THREE.Vector3();
+      const kneePos = new THREE.Vector3();
+      const footPos = new THREE.Vector3();
+      const upAngle = THREE.MathUtils.degToRad(82);
+      const kneeAngle = THREE.MathUtils.degToRad(85);
+
+      let hipYSum = 0;
+      let hipCount = 0;
+
+      for (const chain of this._legChains) {
+        const { upLeg, lowerLeg, foot } = chain;
+
+        // 1. Auto-pick UpLeg rotation sign so knee is strictly IN FRONT of hip
+        let bestUpSign = 1;
+        let bestUpScore = -Infinity;
+        for (const sign of [1, -1]) {
+          this._applyWorldAxisRotation(upLeg, charRight, sign * upAngle);
+          this.playerGroup.updateMatrixWorld(true);
+          upLeg.getWorldPosition(hipPos);
+          lowerLeg.getWorldPosition(kneePos);
+          const diff = kneePos.clone().sub(hipPos);
+          const fwdDot = diff.dot(charFwd);
+          const score = fwdDot * 2.0 - Math.abs(diff.y) * 0.5;
+          if (score > bestUpScore) {
+            bestUpScore = score;
+            bestUpSign = sign;
+          }
+        }
+        this._applyWorldAxisRotation(upLeg, charRight, bestUpSign * upAngle);
+        this.playerGroup.updateMatrixWorld(true);
+
+        // 2. Auto-pick LowerLeg rotation sign so foot is strictly BELOW knee (lowest footWorldY!)
+        if (foot) {
+          let bestKneeSign = 1;
+          let lowestFootY = Infinity;
+          for (const sign of [1, -1]) {
+            this._applyWorldAxisRotation(lowerLeg, charRight, sign * kneeAngle);
+            this.playerGroup.updateMatrixWorld(true);
+            foot.getWorldPosition(footPos);
+            if (footPos.y < lowestFootY) {
+              lowestFootY = footPos.y;
+              bestKneeSign = sign;
+            }
+          }
+          this._applyWorldAxisRotation(lowerLeg, charRight, bestKneeSign * kneeAngle);
+          this.playerGroup.updateMatrixWorld(true);
+        }
+
+        upLeg.getWorldPosition(hipPos);
+        hipYSum += hipPos.y;
+        hipCount += 1;
       }
-      this._savedBoneQuats = null;
+
+      // 3. Dynamically align hips onto seat surface world Y (works accurately for G1..G6!)
+      if (hipCount > 0 && seat) {
+        const currentHipWorldY = hipYSum / hipCount;
+        const seatSurfaceWorldY = seat.y ?? (seat.floorY ?? 0) + 0.42;
+        const thighHalfThickness = (this.actualHeight || 1.30) * 0.065;
+        const targetHipWorldY = seatSurfaceWorldY + thighHalfThickness;
+        const dy = THREE.MathUtils.clamp(targetHipWorldY - currentHipWorldY, -0.45, 0.15);
+        this.model.position.y += dy;
+        // Slight back-to-front adjustment so backrest & desk never clip
+        if (seat.type === 'classroom_chair') {
+          this.model.position.z += 0.03 - (this.depthFactor - 1.0) * 0.05;
+        }
+        this.playerGroup.updateMatrixWorld(true);
+      }
+      this._seatedModelY = this.model.position.y;
+    } else {
+      // Procedural fallback seated drop
+      const seatLocalY = Math.max(0.32, (seat?.y ?? 0.42) - (seat?.floorY ?? 0));
+      const drop = THREE.MathUtils.clamp(seatLocalY - (this.actualHeight || 1.30) * 0.46, -0.34, -0.10);
+      this.model.position.y = (this.baseModelY || 0) + drop;
+      this._seatedModelY = this.model.position.y;
     }
   }
 
@@ -831,6 +952,8 @@ export class CampusPlayerController {
     this.facingYaw = seat.facingYaw ?? Math.PI;
     this._targetQuat.setFromAxisAngle(this._upVec, this.facingYaw);
     this.playerGroup.quaternion.copy(this._targetQuat);
+    // Apply auto-validated world-axis seated pose ONCE (mixer pauses while seated!)
+    this._poseSeatedSkeleton(seat);
     const bubbleMsg =
       seat.type === 'classroom_chair'
         ? '📖 上課中（推動方向桿可起身）'
@@ -845,16 +968,21 @@ export class CampusPlayerController {
     if (!this.isSitting) return;
     this.isSitting = false;
     this.activeSeat = null;
-    this._restoreSeatedBonePose();
+    this._seatedModelY = null;
+    this._restoreRestPose();
     // Safely return to pre-sit walkable aisle coordinates so player never clips desks!
     if (this.preSitPos) {
       this.playerGroup.position.copy(this.preSitPos);
       this.preSitPos = null;
     }
     if (this.model) {
-      this.model.position.y = this.baseModelY || 0;
-      this.model.position.z = this.baseModelZ || 0;
-      this.model.rotation.x = 0;
+      this.model.position.set(this.baseModelX || 0, this.baseModelY || 0, this.baseModelZ || 0);
+      this.model.rotation.set(0, 0, 0);
+    }
+    if (this.mixer) {
+      this.activeActionName = null;
+      this._switchAnim('idle', 0.08);
+      this.mixer.update(0.016);
     }
     if (this.bubbleSprite) {
       this.bubbleSprite.visible = false;
@@ -1178,22 +1306,22 @@ export class CampusPlayerController {
     this.playerGroup.quaternion.slerp(this._targetQuat, Math.min(1, dt * 12));
 
     // Character skeletal / procedural walking animation synchronized with actual ground speed & grade cadence
+    // NOTE: While seated, PAUSE AnimationMixer so walk/idle clips NEVER fight our clean seated skeleton pose!
     const cadence = getWalkCadenceFactor(this.actualHeight);
     if (this.mixer) {
-      if (isMoving && actualSpeed > 0.2) {
-        const wantRun = isRunning && !!this.actions.run;
-        this._switchAnim(wantRun ? 'run' : 'walk', 0.18);
-        if (wantRun && this.actions.run) {
-          this.actions.run.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 4.2, 0.75, 1.65) * cadence);
-        } else if (this.actions.walk) {
-          this.actions.walk.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 2.6, 0.55, 1.85) * cadence);
+      if (!this.isSitting) {
+        if (isMoving && actualSpeed > 0.2) {
+          const wantRun = isRunning && !!this.actions.run;
+          this._switchAnim(wantRun ? 'run' : 'walk', 0.18);
+          if (wantRun && this.actions.run) {
+            this.actions.run.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 4.2, 0.75, 1.65) * cadence);
+          } else if (this.actions.walk) {
+            this.actions.walk.setEffectiveTimeScale(THREE.MathUtils.clamp(actualSpeed / 2.6, 0.55, 1.85) * cadence);
+          }
+        } else {
+          this._switchAnim('idle', 0.22);
         }
-      } else {
-        this._switchAnim('idle', 0.22);
-      }
-      this.mixer.update(dt);
-      if (this.isSitting) {
-        this._applySeatedBonePose();
+        this.mixer.update(dt);
       }
     } else if (this.model && this.model.userData.rig) {
       const rig = this.model.userData.rig;
@@ -1245,10 +1373,6 @@ export class CampusPlayerController {
         this.landBounceTimer = Math.max(0, this.landBounceTimer - dt);
         const bp = this.landBounceTimer / 0.16;
         scaleYFactor = 1 - Math.sin(bp * Math.PI) * 0.1;
-      } else if (this.isSitting && this.activeSeat) {
-        // Compute hip-to-seat drop cleanly for any Grade 1-6 height (1.18m..1.51m)
-        const seatLocalY = Math.max(0.32, (this.activeSeat.y ?? 0.42) - (this.activeSeat.floorY ?? 0));
-        modelY = THREE.MathUtils.clamp(seatLocalY - (this.actualHeight || 1.30) * 0.46, -0.34, -0.10);
       }
 
       if (this.waveTimer > 0) {
@@ -1260,23 +1384,27 @@ export class CampusPlayerController {
         }
       }
 
-      this.model.position.y = (this.baseModelY || 0) + modelY;
-      // Subtle front/back offset when seated so chubby/slim builds fit cleanly under desk
-      this.model.position.z =
-        (this.baseModelZ || 0) +
-        (this.isSitting && this.activeSeat?.type === 'classroom_chair'
-          ? -0.02 - (this.depthFactor - 1.0) * 0.06
-          : 0);
-      if (this.baseModelScale) {
-        this.model.scale.set(
-          this.baseModelScale.x,
-          this.baseModelScale.y * scaleYFactor,
-          this.baseModelScale.z
-        );
-      }
-      this.model.rotation.z = tiltZ;
-      if (this.bubbleSprite) {
-        this.bubbleSprite.position.y = getOverheadY(this.actualHeight, 0.25) + modelY;
+      if (this.isSitting && this._seatedModelY !== null) {
+        // Preserve exact dynamically-aligned seated hip position (no double drop!)
+        this.model.position.y = this._seatedModelY;
+        if (this.bubbleSprite) {
+          const seatedDrop = this._seatedModelY - (this.baseModelY || 0);
+          this.bubbleSprite.position.y = getOverheadY(this.actualHeight, 0.25) + seatedDrop;
+        }
+      } else {
+        this.model.position.y = (this.baseModelY || 0) + modelY;
+        this.model.position.z = this.baseModelZ || 0;
+        if (this.baseModelScale) {
+          this.model.scale.set(
+            this.baseModelScale.x,
+            this.baseModelScale.y * scaleYFactor,
+            this.baseModelScale.z
+          );
+        }
+        this.model.rotation.z = tiltZ;
+        if (this.bubbleSprite) {
+          this.bubbleSprite.position.y = getOverheadY(this.actualHeight, 0.25) + modelY;
+        }
       }
     }
 

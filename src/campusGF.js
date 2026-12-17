@@ -1000,20 +1000,44 @@ export async function buildCampusGF(mats, modelLoader) {
   }
 
   // =========================================================================
-  // 6. SUBTROPICAL PERIMETER & LANDSCAPING TREE CLUSTERS
+  // 6. SUBTROPICAL PERIMETER & LANDSCAPING TREE CLUSTERS (Building Clearance Protected!)
   // =========================================================================
+  // Protected indoor building footprints (G/F & 1/F Grade 1-6 Teaching Block, NE Wing, Atrium, Central Spine)
+  const PROTECTED_BUILDING_ZONES = [
+    { minX: 5.5, maxX: 57.5, minZ: -18.0, maxZ: -6.4 },   // 1/F Grade 1-6 Classrooms & South Corridor
+    { minX: 11.5, maxX: 48.5, minZ: -40.5, maxZ: -17.5 }, // NE Atrium, Library, Music/VA & North Wing
+    { minX: -15.5, maxX: 15.0, minZ: -33.5, maxZ: 31.0 }, // Central Spine, Lobby, Admin & Portico
+  ];
+
+  const isInsideOrTooCloseToBuilding = (x, z, clearance = 3.5) => {
+    for (const b of PROTECTED_BUILDING_ZONES) {
+      if (
+        x >= b.minX - clearance &&
+        x <= b.maxX + clearance &&
+        z >= b.minZ - clearance &&
+        z <= b.maxZ + clearance
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const treeCoords = [
-    // East perimeter (along soccer pitch & NE buildings)
-    [55.2, -36], [55.2, -24], [55.2, -12], [55.2, 0], [55.2, 12], [55.2, 24], [55.2, 36],
-    // North perimeter
-    [-52, -40], [-40, -40], [-24, -40], [-10, -39], [16, -41.2], [30, -41.2], [44, -41.2],
+    // East perimeter (shifted well clear of 1/F Grade 6 east wall X=57.0 & NE wing!)
+    [60.5, -36], [60.5, -24], [55.2, 2], [55.2, 14], [55.2, 26], [55.2, 36],
+    // North perimeter (outside North Wing Z=-40.5)
+    [-52, -40], [-40, -40], [-24, -40], [-10, -39],
     // West & SW pedestrian walkway park landscaping
     [-54.5, -30], [-54.5, -16], [-54.5, 12], [-53.5, 24], [-51.5, 34], [-46, 38], [-27, 36], [-24, 28],
     // South perimeter
     [16, 41.2], [28, 41.2], [42, 41.2],
   ];
   treeCoords.forEach(([tx, tz], idx) => {
-    const tree = createCampusTree(mats, 0.95 + (idx % 4) * 0.22);
+    const scale = 0.95 + (idx % 4) * 0.22;
+    const canopyRadius = 2.1 * scale;
+    if (isInsideOrTooCloseToBuilding(tx, tz, canopyRadius + 1.5)) return;
+    const tree = createCampusTree(mats, scale);
     tree.position.set(tx, 0, tz);
     tree.rotation.y = (idx * 1.37) % (Math.PI * 2);
     gfGroup.add(tree);
