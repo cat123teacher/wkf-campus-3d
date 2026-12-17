@@ -58,7 +58,11 @@ export class CampusUI {
     this.hotspotPillEl = document.getElementById('hotspot-pill');
     this.hotspotPillTextEl = document.getElementById('hotspot-pill-text');
 
+    // Unified Mutually Exclusive Panel Manager (ensures only 1 overlay panel is ever open!)
+    this.panelManager = this._initPanelManager();
+
     this._buildTeleportMenu();
+    this._bindTimeWeatherPanel();
     this._bindBottomDock();
     this._bindCharacterSelectModal();
     this._bindInfoCard();
@@ -66,6 +70,75 @@ export class CampusUI {
     this._bindPhotoMode();
     this._create3DHotspots();
     this._setupVirtualJoystick();
+  }
+
+  _initPanelManager() {
+    const registry = new Map();
+    const mgr = {
+      activePanel: null,
+      register(id, closeFn) {
+        registry.set(id, closeFn);
+      },
+      open(id) {
+        for (const [otherId, closeFn] of registry.entries()) {
+          if (otherId !== id) {
+            try {
+              closeFn();
+            } catch {
+              // ignore
+            }
+          }
+        }
+        this.activePanel = id;
+      },
+      close(id) {
+        const fn = registry.get(id);
+        if (fn) fn();
+        if (this.activePanel === id) this.activePanel = null;
+      },
+      closeAll() {
+        for (const closeFn of registry.values()) {
+          try {
+            closeFn();
+          } catch {
+            // ignore
+          }
+        }
+        this.activePanel = null;
+      },
+    };
+    window.__wkfPanelManager = mgr;
+    return mgr;
+  }
+
+  _bindTimeWeatherPanel() {
+    const pillBtn = document.getElementById('btn-time-weather-pill');
+    const backdrop = document.getElementById('time-weather-backdrop');
+    const closeBtn = document.getElementById('tw-panel-close');
+    if (!pillBtn || !backdrop) return;
+
+    const closeTW = () => backdrop.classList.add('hidden');
+    this.panelManager.register('timeWeather', closeTW);
+
+    pillBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pillBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = backdrop.classList.contains('hidden');
+      if (willOpen) {
+        this.panelManager.open('timeWeather');
+        backdrop.classList.remove('hidden');
+      } else {
+        this.panelManager.close('timeWeather');
+      }
+    });
+
+    closeBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.panelManager.close('timeWeather');
+    });
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) this.panelManager.close('timeWeather');
+    });
   }
 
   _bindQuickActions() {
@@ -152,6 +225,7 @@ export class CampusUI {
     if (!btnOpen || !photoBar) return;
 
     const enterPhotoMode = () => {
+      this.panelManager?.closeAll();
       document.body.classList.add('photo-mode');
       photoBar.classList.remove('hidden');
     };
@@ -162,6 +236,10 @@ export class CampusUI {
     };
 
     btnOpen.addEventListener('click', (e) => {
+      e.stopPropagation();
+      enterPhotoMode();
+    });
+    document.getElementById('btn-photo-mode-top')?.addEventListener('click', (e) => {
       e.stopPropagation();
       enterPhotoMode();
     });
@@ -329,10 +407,16 @@ export class CampusUI {
 
     startBtn?.addEventListener('click', applyAndClose);
 
-    // Bottom dock "🔄 切換主角" button opens modal for in-place seamless swap
-    switchBtn?.addEventListener('click', () => {
+    // Bottom dock & top-row "🔄" buttons open Character Select modal for in-place seamless swap
+    const openCharModal = () => {
+      this.panelManager?.closeAll();
       syncModalUI();
       modal.classList.remove('hidden');
+    };
+    switchBtn?.addEventListener('click', openCharModal);
+    document.getElementById('btn-switch-char-top')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openCharModal();
     });
 
     this.openCharacterSelect = () => {
@@ -345,17 +429,35 @@ export class CampusUI {
     const gfList = document.getElementById('nav-gf-list');
     const f1List = document.getElementById('nav-1f-list');
     const toggleBtn = document.getElementById('nav-toggle-btn');
-    const navBody = document.getElementById('nav-body');
+    const navBackdrop = document.getElementById('nav-backdrop');
+    const navCloseBtn = document.getElementById('nav-close-btn');
 
-    // Auto-collapse menu on mobile/tablet screens so 85%+ viewport stays open for 3D campus
-    if (window.innerWidth <= 900) {
-      navBody.classList.add('collapsed');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-    }
+    const closeNav = () => {
+      navBackdrop?.classList.add('hidden');
+      toggleBtn?.setAttribute('aria-expanded', 'false');
+    };
+    this.panelManager.register('nav', closeNav);
+    closeNav(); // Always collapsed on startup on both mobile & desktop!
 
-    toggleBtn.addEventListener('click', () => {
-      const collapsed = navBody.classList.toggle('collapsed');
-      toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    toggleBtn?.addEventListener('pointerdown', (e) => e.stopPropagation());
+    toggleBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = navBackdrop?.classList.contains('hidden');
+      if (willOpen) {
+        this.panelManager.open('nav');
+        navBackdrop?.classList.remove('hidden');
+        toggleBtn.setAttribute('aria-expanded', 'true');
+      } else {
+        this.panelManager.close('nav');
+      }
+    });
+
+    navCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.panelManager.close('nav');
+    });
+    navBackdrop?.addEventListener('click', (e) => {
+      if (e.target === navBackdrop) this.panelManager.close('nav');
     });
 
     for (const pt of TELEPORT_POINTS) {
@@ -368,10 +470,8 @@ export class CampusUI {
           this.setFloorMode('both');
         }
         this.player.teleportTo(pt.pos, pt.lookAt);
-        if (window.innerWidth <= 720) {
-          navBody.classList.add('collapsed');
-          toggleBtn.setAttribute('aria-expanded', 'false');
-        }
+        // Auto-collapse menu after selecting any teleport point!
+        this.panelManager.close('nav');
       });
       if (pt.floor === 'GF') gfList.appendChild(btn);
       else f1List.appendChild(btn);

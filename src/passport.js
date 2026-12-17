@@ -213,6 +213,8 @@ export class CampusPassportSystem {
   _bindUI() {
     this.btnOpen?.addEventListener('click', (e) => {
       e.stopPropagation();
+      window.__wkfPanelManager?.register('passport', () => this.modalEl?.classList.add('hidden'));
+      window.__wkfPanelManager?.open('passport');
       this._syncUI();
       this.modalEl?.classList.remove('hidden');
     });

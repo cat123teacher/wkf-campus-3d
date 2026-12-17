@@ -190,6 +190,8 @@ export class CampusAccessorySystem {
   _bindUI() {
     const openShop = (e) => {
       e.stopPropagation();
+      window.__wkfPanelManager?.register('shop', () => this.modalEl?.classList.add('hidden'));
+      window.__wkfPanelManager?.open('shop');
       this._renderShopUI();
       this.modalEl?.classList.remove('hidden');
     };

@@ -153,6 +153,10 @@ export class SchoolScheduleManager {
     if (this.clockTextEl) {
       this.clockTextEl.textContent = `${p.icon} ${p.time} ${p.label}`;
     }
+    const twTimeEl = document.getElementById('tw-pill-time');
+    if (twTimeEl) {
+      twTimeEl.textContent = `${p.icon} ${p.time} ${p.shortLabel}`;
+    }
     for (const btn of this.periodBtns) {
       btn.classList.toggle('active', btn.dataset.period === p.id);
     }

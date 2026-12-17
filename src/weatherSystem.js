@@ -452,28 +452,12 @@ export class CampusWeatherSystem {
 
   _bindUI() {
     this.btnEl = document.getElementById('btn-weather-toggle');
-    this.popEl = document.getElementById('weather-popover');
+    this.pillWeatherEl = document.getElementById('tw-pill-weather');
+    this.popEl = document.getElementById('time-weather-backdrop');
     this.countdownEl = document.getElementById('weather-countdown-text');
     this.btnNextWeather = document.getElementById('btn-next-weather');
     this.btnNextSeason = document.getElementById('btn-next-season');
     this.btnPauseAuto = document.getElementById('btn-pause-weather');
-
-    this.btnEl?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.popEl?.classList.toggle('hidden');
-    });
-
-    // Close popover if clicking outside
-    window.addEventListener('click', (e) => {
-      if (
-        this.popEl &&
-        !this.popEl.classList.contains('hidden') &&
-        !this.popEl.contains(e.target) &&
-        e.target !== this.btnEl
-      ) {
-        this.popEl.classList.add('hidden');
-      }
-    });
 
     this.btnNextWeather?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -507,10 +491,17 @@ export class CampusWeatherSystem {
   }
 
   _syncUI() {
+    const wLabel = this._getDisplayWeatherLabel();
     if (this.btnEl) {
-      this.btnEl.textContent = `${this.currentSeason.label} · ${this._getDisplayWeatherLabel()}`;
+      this.btnEl.textContent = `${this.currentSeason.label} · ${wLabel}`;
       this.btnEl.classList.toggle('rain-active', this.currentMode.rainRatio > 0);
       this.btnEl.classList.toggle('sunset-active', this.currentMode.id === 'SUNSET');
+    }
+    if (this.pillWeatherEl) {
+      // Compact 2-emoji season + weather badge for mobile top capsule
+      const sIcon = this.currentSeason.label.split(' ')[0];
+      const wIcon = wLabel.split(' ')[0];
+      this.pillWeatherEl.textContent = `${sIcon}${wIcon}`;
     }
   }
 

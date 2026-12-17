@@ -79,7 +79,12 @@ export class CampusMiniMap {
   }
 
   setExpanded(expanded) {
-    this.isExpanded = !!expanded;
+    const next = !!expanded;
+    if (next && window.__wkfPanelManager) {
+      window.__wkfPanelManager.register('minimapExpand', () => this.setExpanded(false));
+      window.__wkfPanelManager.open('minimapExpand');
+    }
+    this.isExpanded = next;
     this.wrapEl?.classList.toggle('expanded', this.isExpanded);
     this.closeBtn?.classList.toggle('hidden', !this.isExpanded);
     this._resizeCanvas();

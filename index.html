@@ -40,79 +40,127 @@
     </div>
   </div>
 
-  <!-- Top-Left Campus Title & Floor Badge -->
-  <header id="hud-header" class="glass-panel">
-    <div class="school-crest-dot"></div>
-    <div class="header-text">
-      <div class="header-title">王錦輝中小學 3D 校園漫遊</div>
-      <div class="header-meta">
-        <span id="current-floor-badge" class="floor-pill">地下 G/F</span>
-        <span id="current-zone-label">正門前院廣場</span>
+  <!-- Unified Full-Width Top HUD Flex Container (Zero Overlap on Mobile & Desktop) -->
+  <div id="top-hud" class="top-hud">
+    <!-- Top-Left Column -->
+    <div class="top-hud-left">
+      <!-- Row 1: Compact Location Capsule -->
+      <header id="hud-header" class="glass-panel">
+        <div class="school-crest-dot"></div>
+        <div class="header-text">
+          <div class="header-title">王錦輝中小學 3D 校園漫遊</div>
+          <div class="header-meta">
+            <span id="current-floor-badge" class="floor-pill">地下 G/F</span>
+            <span id="current-zone-label">正門前院廣場</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Row 2: Stars + Clickable Time/Weather Capsule -->
+      <div class="top-status-row">
+        <button id="star-counter-pill" class="star-counter-pill" type="button" title="點擊開啟校園星星配件商店">⭐ <b id="star-count-value">0</b></button>
+        <button id="btn-time-weather-pill" class="top-time-weather-pill glass-panel" type="button" title="點擊展開時段與天氣控制">
+          <span id="tw-pill-time">🔔 10:15 小息</span>
+          <span class="tw-pill-sep">·</span>
+          <span id="tw-pill-weather">🌸☀️</span>
+          <span class="tw-pill-caret">▾</span>
+        </button>
+      </div>
+
+      <!-- Row 3: Compact Quick-Icon Row (30px height pills) -->
+      <div class="top-quick-row">
+        <button id="btn-passport" class="top-quick-btn" type="button" title="校園小偵探 8 大景點護照">📖 <span id="passport-count">0/8</span></button>
+        <button id="btn-shop" class="top-quick-btn" type="button" title="星星換領配件商店">🎒</button>
+        <button id="btn-photo-mode-top" class="top-quick-btn" type="button" title="校園打卡影相模式">📷</button>
+        <button id="btn-switch-char-top" class="top-quick-btn" type="button" title="切換男／女主角或服裝">🔄</button>
+      </div>
+
+      <!-- Lightweight Performance Monitor Bar (Desktop default, toggle with 'P') -->
+      <div id="perf-hud" class="glass-panel perf-hud" title="按 P 鍵開關效能監測列">
+        <span>FPS <b id="perf-fps">--</b></span>
+        <span class="perf-sep">|</span>
+        <span>Draws <b id="perf-calls">--</b></span>
+        <span class="perf-sep">|</span>
+        <span>Tris <b id="perf-tris">--</b></span>
+        <span class="perf-key">[P]</span>
+      </div>
+
+      <!-- Top-Left Compact Active Quest Tracker (Flows cleanly inside left column!) -->
+      <div id="quest-tracker-bar" class="glass-panel quest-tracker-bar hidden">
+        <span id="quest-dir-arrow" class="quest-dir-arrow" title="目標方向">➤</span>
+        <span id="quest-tracker-text" class="quest-tracker-text">任務：...</span>
+        <button id="btn-quest-abandon" class="quest-abandon-btn" type="button" title="放棄任務">✕</button>
       </div>
     </div>
-  </header>
 
-  <!-- Top-Left Lightweight Performance Monitor Bar (Toggle with 'P' key) -->
-  <div id="perf-hud" class="glass-panel perf-hud" title="按 P 鍵開關效能監測列">
-    <span>FPS <b id="perf-fps">--</b></span>
-    <span class="perf-sep">|</span>
-    <span>Draws <b id="perf-calls">--</b></span>
-    <span class="perf-sep">|</span>
-    <span>Tris <b id="perf-tris">--</b></span>
-    <span class="perf-key">[P]</span>
-  </div>
+    <!-- Top-Right Column: Minimap on top, Collapsed Nav Button cleanly below -->
+    <div class="top-hud-right">
+      <div id="minimap-wrap" class="minimap-wrap" title="點擊放大全校地圖">
+        <canvas id="minimap-canvas"></canvas>
+        <span id="minimap-floor-badge" class="minimap-floor-badge">G/F 地下</span>
+        <span class="minimap-compass">N</span>
+        <button id="minimap-hide-btn" class="minimap-icon-btn" type="button" title="收合地圖">−</button>
+        <button id="minimap-close-expand" class="minimap-close-expand hidden" type="button" title="縮小地圖">✕</button>
+      </div>
+      <button id="minimap-restore-btn" class="minimap-restore-btn hidden" type="button" title="顯示迷你地圖">🗺️ 地圖</button>
 
-  <!-- Top-Center School Schedule Clock & Period Bar -->
-  <div id="schedule-bar" class="glass-panel schedule-bar">
-    <button id="star-counter-pill" class="star-counter-pill" type="button" title="點擊開啟校園星星配件商店">⭐ <b id="star-count-value">0</b></button>
-    <button id="btn-passport" class="top-mini-btn" type="button" title="校園小偵探 8 大景點護照">📖 護照 <span id="passport-count">0/8</span></button>
-    <button id="btn-shop" class="top-mini-btn" type="button" title="星星換領配件商店">🎒 配件</button>
-    <span id="schedule-clock-text" class="schedule-clock">🔔 10:15 小息時間</span>
-    <div class="schedule-btns">
-      <button class="sched-btn" data-period="MORNING">上學</button>
-      <button class="sched-btn" data-period="ASSEMBLY">🚩 升旗</button>
-      <button class="sched-btn" data-period="CLASS">上課</button>
-      <button class="sched-btn active" data-period="RECESS">小息</button>
-      <button class="sched-btn" data-period="DISMISSAL">放學</button>
-    </div>
-    <button id="btn-schedule-pause" class="sched-icon-btn" title="暫停自動流逝">⏸</button>
-    <button id="btn-schedule-mute" class="sched-icon-btn" title="靜音校園鐘聲">🔊</button>
-    <button id="btn-weather-toggle" class="top-mini-btn weather-btn" type="button" title="點擊查看天氣／季節倒數與快速切換">🌸 春季 · ☀️ 晴朗藍天</button>
-  </div>
-
-  <!-- Collapsible Weather & Season Auto-Cycle Popover -->
-  <div id="weather-popover" class="glass-panel weather-popover hidden">
-    <div id="weather-countdown-text" class="weather-countdown-text">下次天氣：60s ｜ 下次季節：5m 00s</div>
-    <div class="weather-pop-actions">
-      <button id="btn-next-weather" class="weather-pop-btn" type="button">⏭️ 下一個天氣</button>
-      <button id="btn-next-season" class="weather-pop-btn" type="button">⏭️ 下一個季節</button>
-      <button id="btn-pause-weather" class="weather-pop-btn secondary" type="button">⏸️ 暫停自動變換</button>
+      <button id="nav-toggle-btn" class="nav-trigger-btn glass-panel" type="button" aria-expanded="false">
+        <span>🧭 導覽</span>
+        <span class="chevron">▾</span>
+      </button>
     </div>
   </div>
 
-  <!-- RPG Translucent Campus Mini Site Map (Top-Right, Click to Expand) -->
-  <div id="minimap-wrap" class="minimap-wrap" title="點擊放大全校地圖">
-    <canvas id="minimap-canvas"></canvas>
-    <span id="minimap-floor-badge" class="minimap-floor-badge">G/F 地下</span>
-    <span class="minimap-compass">N</span>
-    <button id="minimap-hide-btn" class="minimap-icon-btn" type="button" title="收合地圖">−</button>
-    <button id="minimap-close-expand" class="minimap-close-expand hidden" type="button" title="縮小地圖">✕</button>
-  </div>
-  <button id="minimap-restore-btn" class="minimap-restore-btn hidden" type="button" title="顯示迷你地圖">🗺️ 地圖</button>
-
-  <!-- Top-Right Campus Teleport Menu -->
-  <aside id="nav-panel" class="glass-panel">
-    <button id="nav-toggle-btn" class="nav-toggle" aria-expanded="true">
-      <span>校園導覽選單</span>
-      <span class="chevron">▾</span>
-    </button>
-    <div id="nav-body" class="nav-body">
-      <div class="nav-section-title">地下層 G/F (Y = 0m)</div>
-      <div id="nav-gf-list" class="nav-grid"></div>
-      <div class="nav-section-title">一樓 1/F (Y = 4.2m)</div>
-      <div id="nav-1f-list" class="nav-grid"></div>
+  <!-- Mutually Exclusive Centered/Floating Time & Weather Control Panel -->
+  <div id="time-weather-backdrop" class="panel-backdrop hidden">
+    <div id="time-weather-panel" class="glass-panel time-weather-panel" role="dialog" aria-label="校園時段與天氣控制">
+      <button id="tw-panel-close" class="info-close" type="button" aria-label="關閉">×</button>
+      <div class="tw-panel-section">
+        <div class="tw-panel-heading">
+          <span id="schedule-clock-text" class="schedule-clock">🔔 10:15 小息時間</span>
+          <div class="tw-icon-group">
+            <button id="btn-schedule-pause" class="sched-icon-btn" type="button" title="暫停自動流逝">⏸</button>
+            <button id="btn-schedule-mute" class="sched-icon-btn" type="button" title="靜音校園鐘聲">🔊</button>
+          </div>
+        </div>
+        <div class="schedule-btns">
+          <button class="sched-btn" type="button" data-period="MORNING">上學</button>
+          <button class="sched-btn" type="button" data-period="ASSEMBLY">🚩 升旗</button>
+          <button class="sched-btn" type="button" data-period="CLASS">上課</button>
+          <button class="sched-btn active" type="button" data-period="RECESS">小息</button>
+          <button class="sched-btn" type="button" data-period="DISMISSAL">放學</button>
+        </div>
+      </div>
+      <div class="tw-panel-divider"></div>
+      <div class="tw-panel-section">
+        <div class="tw-panel-heading">
+          <span id="btn-weather-toggle" class="tw-weather-status">🌸 春季 · ☀️ 晴朗藍天</span>
+        </div>
+        <div id="weather-countdown-text" class="weather-countdown-text">下次天氣：60s ｜ 下次季節：5m 00s</div>
+        <div class="weather-pop-actions">
+          <button id="btn-next-weather" class="weather-pop-btn" type="button">⏭️ 下一個天氣</button>
+          <button id="btn-next-season" class="weather-pop-btn" type="button">⏭️ 下一個季節</button>
+          <button id="btn-pause-weather" class="weather-pop-btn secondary" type="button">⏸️ 暫停自動變換</button>
+        </div>
+      </div>
     </div>
-  </aside>
+  </div>
+
+  <!-- Mutually Exclusive Campus Teleport Navigation Drawer / Modal -->
+  <div id="nav-backdrop" class="panel-backdrop hidden">
+    <aside id="nav-panel" class="glass-panel nav-modal-panel" role="dialog" aria-label="校園導覽選單">
+      <div class="nav-modal-header">
+        <span class="nav-modal-title">🧭 校園導覽傳送選單</span>
+        <button id="nav-close-btn" class="info-close" type="button" aria-label="關閉">×</button>
+      </div>
+      <div id="nav-body" class="nav-body">
+        <div class="nav-section-title">地下層 G/F (Y = 0m)</div>
+        <div id="nav-gf-list" class="nav-grid"></div>
+        <div class="nav-section-title">一樓 1/F (Y = 4.2m)</div>
+        <div id="nav-1f-list" class="nav-grid"></div>
+      </div>
+    </aside>
+  </div>
 
   <!-- Bottom Control Dock -->
   <div id="bottom-dock" class="glass-panel">
@@ -213,13 +261,6 @@
   <div id="hotspot-pill" class="hotspot-pill hidden">
     <span class="pulse-dot"></span>
     <span id="hotspot-pill-text">走近打卡點</span>
-  </div>
-
-  <!-- Top-Left Compact Active Quest Tracker (Never blocks bottom-left joystick) -->
-  <div id="quest-tracker-bar" class="glass-panel quest-tracker-bar hidden">
-    <span id="quest-dir-arrow" class="quest-dir-arrow" title="目標方向">➤</span>
-    <span id="quest-tracker-text" class="quest-tracker-text">任務：...</span>
-    <button id="btn-quest-abandon" class="quest-abandon-btn" type="button" title="放棄任務">✕</button>
   </div>
 
   <!-- Discovery / Quest Reward Toast Banner -->
