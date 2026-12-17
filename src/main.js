@@ -55,7 +55,8 @@ async function bootstrap() {
   const modelLoader = new CampusModelLoader();
 
   setProgress(18, '初始化超真實感日光與 HDRI 反射環境...');
-  const { scene, camera, renderer, sunLight } = await createCampusScene(container, modelLoader);
+  const { scene, camera, renderer, sunLight, skyDome, setQualityMode, getQualityMode } =
+    await createCampusScene(container, modelLoader);
 
   setProgress(38, '生成建築 PBR 材質與紋理...');
   const mats = createMaterialLibrary();
@@ -105,6 +106,7 @@ async function bootstrap() {
   const weatherSystem = new CampusWeatherSystem({
     scene,
     sunLight,
+    skyDome,
     mats,
     isMutedFn: () => !!scheduleManager?.muted,
     onWeatherChange: (weatherId) => {
@@ -305,6 +307,23 @@ async function bootstrap() {
     interactiveProps,
     flagCeremony,
   });
+
+  // Quality Mode Toggle Button (✨ 寫實標準 [Mobile Default] / 🌟 電影高清 [Desktop Default])
+  const btnQuality = document.getElementById('btn-quality-mode');
+  if (btnQuality) {
+    const syncQualityBtn = () => {
+      const mode = getQualityMode();
+      btnQuality.textContent = mode === 'cinema' ? '🌟 電影高清' : '✨ 寫實標準';
+      btnQuality.classList.toggle('active', mode === 'cinema');
+    };
+    syncQualityBtn();
+    btnQuality.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const next = getQualityMode() === 'cinema' ? 'standard' : 'cinema';
+      setQualityMode(next);
+      syncQualityBtn();
+    });
+  }
 
   setProgress(100, '準備完成！歡迎進入王錦輝中小學 3D 校園');
   const loadingScreen = document.getElementById('loading-screen');

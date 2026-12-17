@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { isMobileDevice } from './scene.js';
+import {
+  getAsphaltTexture,
+  getEPDMTrackTextures,
+  getPolishedTerrazzoTextures,
+  getVividSoccerPitchTexture,
+  getWarmFacadeTextures,
+  getWarmMapleWoodTexture,
+} from './textures.js';
 
 /**
  * Procedural PBR Texture & Material Library
@@ -543,66 +551,75 @@ export function createMaterialLibrary() {
   const atriumTile = createAtriumTileTextures();
   const concreteBump = createConcreteBump();
 
+  const aniso = isMobile ? 4 : 8;
+  const terrazzo = getPolishedTerrazzoTextures(aniso);
+  const warmFacade = getWarmFacadeTextures(aniso);
+  const vividPitch = getVividSoccerPitchTexture(aniso);
+  const epdmTrack = getEPDMTrackTextures(aniso);
+  const mapleWood = getWarmMapleWoodTexture(aniso);
+  const asphaltTex = getAsphaltTexture(aniso);
+
   return {
     // Ground & Floors
     redBrickPlaza: new THREE.MeshStandardMaterial({
       map: brick.map,
       bumpMap: brick.bumpMap,
       bumpScale: 0.035,
-      roughness: 0.86,
+      roughness: 0.82,
       metalness: 0.04,
     }),
     atriumTile: new THREE.MeshStandardMaterial({
-      map: atriumTile.map,
-      bumpMap: atriumTile.bumpMap,
-      bumpScale: 0.015,
-      roughness: 0.55,
+      map: terrazzo.map,
+      bumpMap: terrazzo.bumpMap,
+      bumpScale: 0.012,
+      roughness: 0.28,
       metalness: 0.05,
+      envMapIntensity: 0.85,
     }),
     terraceTile: new THREE.MeshStandardMaterial({
-      map: atriumTile.map,
-      color: 0xe6e0d4,
-      roughness: 0.72,
+      map: terrazzo.map,
+      color: 0xefe9dd,
+      roughness: 0.45,
       metalness: 0.04,
     }),
     concrete: new THREE.MeshStandardMaterial({
-      color: 0xd4d2cc,
+      color: 0xe2dfd8,
       bumpMap: concreteBump,
-      bumpScale: 0.02,
-      roughness: 0.85,
+      bumpScale: 0.018,
+      roughness: 0.8,
       metalness: 0.04,
     }),
     darkConcrete: new THREE.MeshStandardMaterial({
-      color: 0x8f9296,
+      color: 0x8f949b,
       bumpMap: concreteBump,
       bumpScale: 0.025,
-      roughness: 0.88,
+      roughness: 0.84,
       metalness: 0.06,
     }),
     asphalt: new THREE.MeshStandardMaterial({
-      color: 0x52565c,
+      map: asphaltTex,
       bumpMap: concreteBump,
-      bumpScale: 0.04,
-      roughness: 0.92,
+      bumpScale: 0.035,
+      roughness: 0.88,
       metalness: 0.03,
     }),
     grassGround: new THREE.MeshStandardMaterial({
-      color: 0x3f6534,
+      color: 0x45853b,
       bumpMap: concreteBump,
-      bumpScale: 0.03,
-      roughness: 0.95,
-      metalness: 0.0,
-    }),
-    soccerPitch: new THREE.MeshStandardMaterial({
-      map: createSoccerPitchTexture(),
+      bumpScale: 0.025,
       roughness: 0.92,
       metalness: 0.0,
     }),
-    runningTrack: new THREE.MeshStandardMaterial({
-      map: createTrackTexture(),
-      bumpMap: concreteBump,
-      bumpScale: 0.025,
+    soccerPitch: new THREE.MeshStandardMaterial({
+      map: vividPitch,
       roughness: 0.86,
+      metalness: 0.0,
+    }),
+    runningTrack: new THREE.MeshStandardMaterial({
+      map: epdmTrack,
+      bumpMap: concreteBump,
+      bumpScale: 0.02,
+      roughness: 0.82,
       metalness: 0.02,
     }),
     basketballCourt: new THREE.MeshStandardMaterial({
@@ -611,13 +628,14 @@ export function createMaterialLibrary() {
       metalness: 0.03,
     }),
 
-    // Architecture (grounded off-white concrete #e4e2dc — never sterile blown-out white)
+    // Architecture (Warm Ivory-White Hong Kong Modern School Cladding — never flat grey!)
     whiteStucco: new THREE.MeshStandardMaterial({
-      color: 0xe4e2dc,
-      bumpMap: concreteBump,
-      bumpScale: 0.022,
-      roughness: 0.82,
-      metalness: 0.03,
+      map: warmFacade.map,
+      bumpMap: warmFacade.bumpMap,
+      bumpScale: 0.018,
+      color: 0xfaf6ee,
+      roughness: 0.72,
+      metalness: 0.04,
     }),
     roofWaterproof: new THREE.MeshStandardMaterial({
       map: createRoofWaterproofTexture(),
@@ -636,21 +654,17 @@ export function createMaterialLibrary() {
       roughness: 0.48,
       metalness: 0.62,
     }),
-    architecturalGlass: isMobile
-      ? new THREE.MeshStandardMaterial({ color: 0x2a4562, roughness: 0.18, metalness: 0.45 })
-      : new THREE.MeshPhysicalMaterial({
-          color: 0x253b52,
-          roughness: 0.08,
-          metalness: 0.36,
-          reflectivity: 0.95,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.08,
-        }),
+    architecturalGlass: new THREE.MeshStandardMaterial({
+      color: 0x5d8eb0,
+      roughness: 0.12,
+      metalness: 0.52,
+      envMapIntensity: 1.35,
+    }),
     warmBeigeWall: new THREE.MeshStandardMaterial({
-      color: 0xd4c7b0,
+      color: 0xeadec9,
       bumpMap: concreteBump,
-      bumpScale: 0.02,
-      roughness: 0.8,
+      bumpScale: 0.018,
+      roughness: 0.74,
       metalness: 0.03,
     }),
     stonePier: new THREE.MeshStandardMaterial({
@@ -686,28 +700,31 @@ export function createMaterialLibrary() {
       metalness: 0.78,
     }),
     stainlessSteel: new THREE.MeshStandardMaterial({
-      color: 0xd8dde3,
+      color: 0xe2e8f0,
       roughness: 0.24,
-      metalness: 0.88,
+      metalness: 0.86,
+      envMapIntensity: 1.15,
     }),
     blueAluminum: new THREE.MeshStandardMaterial({
-      color: 0x2d5a8e,
-      roughness: 0.36,
-      metalness: 0.68,
+      color: 0x2f68a6,
+      roughness: 0.32,
+      metalness: 0.65,
+      envMapIntensity: 1.0,
     }),
     yellowFoam: new THREE.MeshStandardMaterial({
-      color: 0xf6c915,
-      roughness: 0.58,
+      color: 0xfacc15,
+      roughness: 0.52,
       metalness: 0.04,
     }),
     orangeWood: new THREE.MeshStandardMaterial({
-      color: 0xc8641e,
-      roughness: 0.44,
+      color: 0xd9772b,
+      roughness: 0.42,
       metalness: 0.06,
     }),
     warmWood: new THREE.MeshStandardMaterial({
-      color: 0xa67449,
-      roughness: 0.62,
+      map: mapleWood,
+      color: 0xf4dec0,
+      roughness: 0.52,
       metalness: 0.04,
     }),
     goldTrophy: new THREE.MeshStandardMaterial({

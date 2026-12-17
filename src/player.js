@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getContactShadowTexture } from './textures.js';
 import {
   CAMPUS_DIMS,
   CLASSROOM_SPECS,
@@ -350,6 +351,19 @@ export class CampusPlayerController {
     // Animated click-to-move destination marker
     this.clickMarker = this._createClickMarker();
     this.scene.add(this.clickMarker);
+
+    // Lightweight Grounded Soft Contact Shadow under Protagonist's Feet (zero dynamic shadow cost!)
+    const contactShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.42, 16),
+      new THREE.MeshBasicMaterial({
+        map: getContactShadowTexture(),
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.025;
+    this.playerGroup.add(contactShadow);
 
     // Phase 1 Interactive States (Wave / Jump / Sit / Elevator Control Lock / Bubble)
     this.controlLocked = false;

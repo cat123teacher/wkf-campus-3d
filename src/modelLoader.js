@@ -251,6 +251,9 @@ export class CampusModelLoader {
           child.castShadow = false;
           child.receiveShadow = true;
           child.frustumCulled = false; // Prevents skinned meshes from disappearing when bones animate
+          if (child.material && 'envMapIntensity' in child.material) {
+            child.material.envMapIntensity = 0.88;
+          }
         }
       });
 

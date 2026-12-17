@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export function isMobileDevice() {
   const ua = navigator.userAgent || '';
@@ -40,7 +40,7 @@ export async function createCampusScene(container, modelLoader) {
   });
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(
-    isMobile ? Math.min(window.devicePixelRatio, 1.0) : Math.min(window.devicePixelRatio, 2)
+    isMobile ? Math.min(window.devicePixelRatio, 1.25) : Math.min(window.devicePixelRatio, 2)
   );
   renderer.debug.checkShaderErrors = !isMobile; // Prevents iOS/iPadOS Safari null shader log crash
   // Extra safety guard: ensure getShaderInfoLog / getProgramInfoLog never return null to Three.js .trim()
@@ -51,10 +51,10 @@ export async function createCampusScene(container, modelLoader) {
     gl.getShaderInfoLog = (s) => origShaderLog(s) || '';
     gl.getProgramInfoLog = (p) => origProgramLog(p) || '';
   }
-  renderer.shadowMap.enabled = !isMobile; // Disable dynamic shadow map on mobile to free VRAM
+  renderer.shadowMap.enabled = !isMobile; // Standard mode on mobile disables shadow map to keep 60 FPS
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMappingExposure = 1.14;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
 
@@ -66,63 +66,65 @@ export async function createCampusScene(container, modelLoader) {
   });
 
   const sun = new THREE.Vector3();
-  const phi = THREE.MathUtils.degToRad(90 - 38); // 38° afternoon elevation
-  const theta = THREE.MathUtils.degToRad(128);
+  const phi = THREE.MathUtils.degToRad(90 - 40); // Bright clear Hong Kong sun elevation
+  const theta = THREE.MathUtils.degToRad(130);
   sun.setFromSphericalCoords(1, phi, theta);
 
-  if (isMobile) {
-    // Lightweight sky background on mobile (avoids heavy PMREM + Sky shader VRAM spike on iOS Safari)
-    scene.background = new THREE.Color(0x9ec5e8);
-  } else {
-    // Procedural Physically-Based Hong Kong Sky (Desktop Ultra Quality)
-    const sky = new Sky();
-    sky.scale.setScalar(500);
-    scene.add(sky);
+  // Lightweight Gradient Sky Dome (horizon soft sky blue -> zenith crisp azure, synced with weatherSystem!)
+  const skyUniforms = {
+    uHorizonColor: { value: new THREE.Color(0xd7ecff) },
+    uZenithColor: { value: new THREE.Color(0x5ea6e8) },
+  };
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(420, 24, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uHorizonColor;
+        uniform vec3 uZenithColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp(normalize(vWorldPos).y, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uZenithColor, pow(h, 0.58));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })
+  );
+  scene.add(skyDome);
+  scene.background = new THREE.Color(0x9ac8f0);
 
-    const skyUniforms = sky.material.uniforms;
-    skyUniforms['turbidity'].value = 5.0;
-    skyUniforms['rayleigh'].value = 1.6;
-    skyUniforms['mieCoefficient'].value = 0.005;
-    skyUniforms['mieDirectionalG'].value = 0.8;
-    skyUniforms['sunPosition'].value.copy(sun);
-
-    // PMREM Environment Map (tries HDRI first, falls back to procedural Sky PMREM)
+  // Lightweight Global IBL Reflection Map via PMREM + RoomEnvironment (works on BOTH Desktop & Mobile!)
+  try {
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    pmremGenerator.compileEquirectangularShader();
-
-    const externalHDRI = await modelLoader.tryLoadHDRI(`${import.meta.env.BASE_URL}models/sky_hk.hdr`);
-    if (externalHDRI) {
-      scene.environment = pmremGenerator.fromEquirectangular(externalHDRI).texture;
-      externalHDRI.dispose();
-    } else {
-      const envScene = new THREE.Scene();
-      const envSky = new Sky();
-      envSky.scale.setScalar(100);
-      envSky.material.uniforms['turbidity'].value = 5.0;
-      envSky.material.uniforms['rayleigh'].value = 1.6;
-      envSky.material.uniforms['mieCoefficient'].value = 0.005;
-      envSky.material.uniforms['mieDirectionalG'].value = 0.8;
-      envSky.material.uniforms['sunPosition'].value.copy(sun);
-      envScene.add(envSky);
-      scene.environment = pmremGenerator.fromScene(envScene, 0.04).texture;
-    }
-    scene.environmentIntensity = 0.55;
+    const roomEnv = new RoomEnvironment();
+    scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+    scene.environmentIntensity = 0.75;
+    roomEnv.dispose();
     pmremGenerator.dispose();
+  } catch {
+    // Gracefully continue if PMREM unavailable on very old WebGL devices
   }
 
-  // Balanced Natural Daylight Rig (compensates for skipped PMREM IBL on mobile/iPad so brightness matches Desktop!)
-  const hemiLight = new THREE.HemisphereLight(
-    isMobile ? 0xd9ecff : 0xbdd4eb,
-    isMobile ? 0x8e9296 : 0x4d5156,
-    isMobile ? 1.08 : 0.44
-  );
-  hemiLight.position.set(0, 60, 0);
+  // Warm/Cool Architectural Daylight Rig (Clear Sky Blue above + Warm Cream Bounce below!)
+  const hemiLight = new THREE.HemisphereLight(0xbfe0ff, 0xe6d5be, 1.02);
+  hemiLight.position.set(0, 65, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff1dc, isMobile ? 2.65 : 2.45);
+  const sunLight = new THREE.DirectionalLight(0xfff5e4, 2.35);
   sunLight.position.copy(sun).multiplyScalar(125);
   sunLight.castShadow = !isMobile;
-  const shadowRes = isMobile ? 512 : 4096;
+  const shadowRes = 2048;
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   sunLight.shadow.camera.near = 15;
   sunLight.shadow.camera.far = 290;
@@ -135,15 +137,24 @@ export async function createCampusScene(container, modelLoader) {
   sunLight.shadow.normalBias = 0.022;
   scene.add(sunLight);
 
-  // Gentle cool sky bounce from opposite side (boosted on mobile/iPad to brighten shadow faces)
-  const fillLight = new THREE.DirectionalLight(0xc4ddfa, isMobile ? 0.65 : 0.22);
-  fillLight.position.set(-75, 32, -65);
+  // Gentle cool sky bounce from opposite side to keep shaded facades crisp & readable
+  const fillLight = new THREE.DirectionalLight(0xd4e8ff, 0.38);
+  fillLight.position.set(-75, 34, -65);
   scene.add(fillLight);
 
-  // Soft interior atrium warm-white skylight fill
-  const atriumLight = new THREE.PointLight(0xfff4e2, 12, 28, 1.6);
-  atriumLight.position.set(-8, 11.5, 1);
-  scene.add(atriumLight);
+  // Runtime Quality Mode Switcher ('standard' = Mobile 60 FPS | 'cinema' = Desktop 2K Soft Shadows)
+  let currentQuality = isMobile ? 'standard' : 'cinema';
+  const setQualityMode = (mode) => {
+    currentQuality = mode === 'cinema' ? 'cinema' : 'standard';
+    const isCinema = currentQuality === 'cinema';
+    renderer.shadowMap.enabled = isCinema;
+    sunLight.castShadow = isCinema;
+    renderer.setPixelRatio(
+      isCinema ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1.25)
+    );
+    renderer.shadowMap.needsUpdate = true;
+    return currentQuality;
+  };
 
   // Realistic Urban Surroundings: Curved On Muk Lane Road, Sidewalks & Shek Mun Context
   addUrbanSurroundings(scene);
@@ -155,7 +166,16 @@ export async function createCampusScene(container, modelLoader) {
   };
   window.addEventListener('resize', onResize);
 
-  return { scene, camera, renderer, sunLight, dispose: () => window.removeEventListener('resize', onResize) };
+  return {
+    scene,
+    camera,
+    renderer,
+    sunLight,
+    skyDome,
+    setQualityMode,
+    getQualityMode: () => currentQuality,
+    dispose: () => window.removeEventListener('resize', onResize),
+  };
 }
 
 function addUrbanSurroundings(scene) {

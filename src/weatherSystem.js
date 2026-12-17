@@ -298,9 +298,10 @@ function createRainbowTexture() {
 }
 
 export class CampusWeatherSystem {
-  constructor({ scene, sunLight, mats, isMutedFn, onWeatherChange, onSeasonChange }) {
+  constructor({ scene, sunLight, skyDome, mats, isMutedFn, onWeatherChange, onSeasonChange }) {
     this.scene = scene;
     this.sunLight = sunLight;
+    this.skyDome = skyDome;
     this.mats = mats;
     this.isMutedFn = isMutedFn;
     this.onWeatherChange = onWeatherChange;
@@ -601,6 +602,16 @@ export class CampusWeatherSystem {
       }
     } else {
       this.scene.background = this._curSky.clone();
+    }
+
+    // Sync Gradient Sky Dome (horizon = soft fog tint, zenith = richer sky color)
+    if (this.skyDome?.material?.uniforms) {
+      const u = this.skyDome.material.uniforms;
+      u.uHorizonColor.value.copy(this._curFog);
+      u.uZenithColor.value.copy(this._curSky).multiplyScalar(0.84);
+      if (this._lightningFlash > 0) {
+        u.uZenithColor.value.lerp(new THREE.Color(0xe0f2fe), this._lightningFlash * 0.5);
+      }
     }
 
     if (this.scene.fog) {

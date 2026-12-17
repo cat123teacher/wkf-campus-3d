@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getContactShadowTexture } from './textures.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -547,6 +548,20 @@ export class CampusNPCManager {
     hitbox.position.y = 0.85;
     root.add(hitbox);
 
+    // Lightweight Grounded Soft Contact Shadow under every NPC's feet (zero dynamic shadow cost!)
+    if (!this._sharedShadowGeo) {
+      this._sharedShadowGeo = new THREE.CircleGeometry(0.38, 12);
+      this._sharedShadowMat = new THREE.MeshBasicMaterial({
+        map: getContactShadowTexture(),
+        transparent: true,
+        depthWrite: false,
+      });
+    }
+    const npcShadow = new THREE.Mesh(this._sharedShadowGeo, this._sharedShadowMat);
+    npcShadow.rotation.x = -Math.PI / 2;
+    npcShadow.position.y = 0.025;
+    root.add(npcShadow);
+
     // Dynamic floating speech bubble sprite
     const bubbleSprite = createSpeechBubbleSprite();
     bubbleSprite.position.set(0, charH + (tag ? 0.78 : 0.48), 0);
@@ -591,9 +606,14 @@ export class CampusNPCManager {
       walkPhase: Math.random() * Math.PI * 2,
     };
 
-    // Tag all meshes so click-to-inspect raycasting finds this NPC immediately
+    // Tag all meshes so click-to-inspect raycasting finds this NPC immediately + tune IBL brightness
     root.traverse((c) => {
-      if (c.isMesh) c.userData.npcRef = npc;
+      if (c.isMesh) {
+        c.userData.npcRef = npc;
+        if (c.material && 'envMapIntensity' in c.material) {
+          c.material.envMapIntensity = 0.88;
+        }
+      }
     });
 
     this.group.add(root);

@@ -17,7 +17,7 @@ export const SCHEDULE_PERIODS = [
     sunIntensity: 2.15,
     sunElevationDeg: 22,
     sunAzimuthDeg: 105,
-    exposure: 0.90,
+    exposure: 1.12,
   },
   {
     id: 'ASSEMBLY',
@@ -30,7 +30,7 @@ export const SCHEDULE_PERIODS = [
     sunIntensity: 2.3,
     sunElevationDeg: 28,
     sunAzimuthDeg: 115,
-    exposure: 0.92,
+    exposure: 1.14,
   },
   {
     id: 'CLASS',
@@ -43,7 +43,7 @@ export const SCHEDULE_PERIODS = [
     sunIntensity: 2.45,
     sunElevationDeg: 44,
     sunAzimuthDeg: 132,
-    exposure: 0.93,
+    exposure: 1.15,
   },
   {
     id: 'RECESS',
@@ -56,7 +56,7 @@ export const SCHEDULE_PERIODS = [
     sunIntensity: 2.55,
     sunElevationDeg: 52,
     sunAzimuthDeg: 145,
-    exposure: 0.94,
+    exposure: 1.16,
   },
   {
     id: 'DISMISSAL',
@@ -69,7 +69,7 @@ export const SCHEDULE_PERIODS = [
     sunIntensity: 2.2,
     sunElevationDeg: 20,
     sunAzimuthDeg: 235,
-    exposure: 0.89,
+    exposure: 1.10,
   },
 ];
 
@@ -161,11 +161,10 @@ export class SchoolScheduleManager {
       btn.classList.toggle('active', btn.dataset.period === p.id);
     }
 
-    // Compute target sun lighting for smooth transition (brighter exposure on mobile/iPad without PMREM IBL)
-    const mobileBoost = isMobileDevice() ? 0.14 : 0;
+    // Keep exposure balanced in the vivid 1.10-1.18 ArchViz range
     this._targetSunColor.setHex(p.sunColor);
-    this._targetIntensity = p.sunIntensity + (isMobileDevice() ? 0.25 : 0);
-    this._targetExposure = p.exposure + mobileBoost;
+    this._targetIntensity = p.sunIntensity;
+    this._targetExposure = p.exposure;
     const phi = THREE.MathUtils.degToRad(90 - p.sunElevationDeg);
     const theta = THREE.MathUtils.degToRad(p.sunAzimuthDeg);
     this._targetSunPos.setFromSphericalCoords(125, phi, theta);
