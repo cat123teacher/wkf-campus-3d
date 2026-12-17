@@ -212,6 +212,7 @@ export const COLLIDERS_1F = [
 export const TELEPORT_POINTS = [
   // G/F
   { id: 'gf-gate', floor: 'GF', name: '正門廣場', pos: [-11.5, 0, 38.0], lookAt: [-11.5, 4.0, 24.0] },
+  { id: 'gf-lift', floor: 'GF', name: '升降機 L1/L2', pos: [-0.35, 0, 5.0], lookAt: [1.45, 1.5, 5.0] },
   { id: 'gf-roundabout', floor: 'GF', name: '汽車道迴旋處', pos: [-17.5, 0, 4.0], lookAt: [-32.0, 1.5, 1.0] },
   { id: 'gf-walkway', floor: 'GF', name: '通往中學行人通道', pos: [-37.0, 0, 30.0], lookAt: [-32.0, 1.5, 10.0] },
   { id: 'gf-soccer', floor: 'GF', name: '東南足球場', pos: [35.0, 0, 24.0], lookAt: [35.0, 1.5, 6.0] },

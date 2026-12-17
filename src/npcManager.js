@@ -1522,4 +1522,96 @@ export class CampusNPCManager {
       item.npc.bubbleSprite.visible = idx < 6;
     });
   }
+
+  /**
+   * Called when the player presses the 👋 Wave button.
+   * Any Principal or Teacher within 5m immediately turns toward the player, waves back, and replies!
+   */
+  respondToPlayerWave(playerPos) {
+    if (!playerPos) return 0;
+    const prefix = this.playerName ? `${this.playerName}` : '同學';
+    const principalReplies = [
+      `${prefix}你好有禮貌！`,
+      `今日加油呀，${prefix}！`,
+      `${prefix}精神好好，繼續努力！`,
+    ];
+    const teacherReplies = [
+      `${prefix}你好有禮貌！`,
+      `今日加油呀！`,
+      `哈囉${prefix}，上堂要專心呀！`,
+    ];
+
+    const staffList = [this.principal, ...this.teachers].filter((n) => n && n.active && n.root.visible);
+    let responded = 0;
+
+    for (const npc of staffList) {
+      const pos = npc.root.position;
+      const dx = playerPos.x - pos.x;
+      const dy = playerPos.y - pos.y;
+      const dz = playerPos.z - pos.z;
+      if (Math.abs(dy) > 2.2) continue;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 5.0) {
+        npc.facingYaw = Math.atan2(dx, dz);
+        npc.root.rotation.y = npc.facingYaw;
+        npc.pauseTimer = Math.max(npc.pauseTimer || 0, 3.0);
+        const pool = npc.roleKey === 'principal' ? principalReplies : teacherReplies;
+        const line = pool[Math.floor(Math.random() * pool.length)];
+        this._say(npc, line, 4.5);
+        responded += 1;
+      }
+    }
+    return responded;
+  }
+
+  /**
+   * Phase 4: Smart Rain-Shelter Behavior
+   * - When weather === 'RAIN', outdoor students (SE soccer pitch / South gate plaza) run to nearest
+   *   covered corridor or atrium shelter with Cantonese rain speech bubbles.
+   * - Switching back to SUNNY / SUNSET restores normal schedule period activities!
+   */
+  setWeather(weatherId) {
+    const prev = this.currentWeather || 'SUNNY';
+    this.currentWeather = weatherId;
+
+    if (weatherId === 'RAIN') {
+      const shelterRoutes = [
+        ['gf_spine_s', 'gf_spine_mid', 'gf_lobby'],
+        ['gf_spine_mid', 'gf_spine_n', 'gf_atrium_w'],
+        ['gf_lobby', 'gf_spine_s', 'gf_spine_mid'],
+      ];
+      const rainQuotes = [
+        '落雨啦！快啲去有蓋走廊避雨！',
+        '好彩有有蓋走廊！',
+        '嘩落微雨呀，入去避雨先！',
+      ];
+      let quoteCount = 0;
+
+      for (let i = 0; i < this.students.length; i++) {
+        const s = this.students[i];
+        if (!s || !s.active || !s.root.visible) continue;
+        const p = s.root.position;
+        const isOutdoorGF =
+          p.y < 2.2 && ((p.x > 14.5 && p.z > -6.0) || p.z > 27.0 || s.state === 'STATE_FOOTBALL');
+        if (isOutdoorGF) {
+          const r = shelterRoutes[i % shelterRoutes.length];
+          s.state = 'STATE_PATROL';
+          s.speed = 2.65; // Brisk run to shelter!
+          s.route = r;
+          s.routeIdx = 0;
+          s.currentNodeId = r[0];
+          s.targetNodeId = r[0];
+          s.pauseTimer = 0;
+          s.activityDesc = '落微雨，正快步跑往有蓋走廊避雨';
+          if (quoteCount < 4) {
+            this._say(s, rainQuotes[quoteCount % rainQuotes.length], 5.0);
+            quoteCount += 1;
+          }
+        }
+      }
+    } else if (prev === 'RAIN') {
+      // Restore normal outdoor play & schedule activities once rain stops
+      this.setSchedulePeriod(this.currentPeriod);
+    }
+  }
 }

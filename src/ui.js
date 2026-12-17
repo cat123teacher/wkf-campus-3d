@@ -6,14 +6,34 @@ import { HOTSPOTS, TELEPORT_POINTS, getZoneName } from './campusConfig.js';
  * Info Cards, and Native Mobile Virtual Joystick.
  */
 export class CampusUI {
-  constructor({ scene, playerController, gfGroup, f1Group, upperGroup, npcManager, virtualJoystick }) {
+  constructor({
+    scene,
+    camera,
+    renderer,
+    playerController,
+    gfGroup,
+    f1Group,
+    upperGroup,
+    npcManager,
+    virtualJoystick,
+    gameState,
+    elevatorSystem,
+    questManager,
+    miniGames,
+  }) {
     this.scene = scene;
+    this.camera = camera;
+    this.renderer = renderer;
     this.player = playerController;
     this.gfGroup = gfGroup;
     this.f1Group = f1Group;
     this.upperGroup = upperGroup;
     this.npcManager = npcManager;
     this.virtualJoystick = virtualJoystick;
+    this.gameState = gameState;
+    this.elevatorSystem = elevatorSystem;
+    this.questManager = questManager;
+    this.miniGames = miniGames;
 
     this.hotspotMeshes = [];
     this.activeHotspotId = null;
@@ -34,8 +54,195 @@ export class CampusUI {
     this._bindBottomDock();
     this._bindCharacterSelectModal();
     this._bindInfoCard();
+    this._bindQuickActions();
+    this._bindPhotoMode();
     this._create3DHotspots();
     this._setupVirtualJoystick();
+  }
+
+  _bindQuickActions() {
+    const btnWave = document.getElementById('btn-action-wave');
+    const btnJump = document.getElementById('btn-action-jump');
+    const btnSit = document.getElementById('btn-action-sit');
+    this.btnSitEl = btnSit;
+
+    const stopDown = (e) => e.stopPropagation();
+
+    if (btnWave) {
+      btnWave.addEventListener('pointerdown', stopDown);
+      btnWave.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.player.triggerWave()) {
+          const replied = this.npcManager?.respondToPlayerWave(this.player.playerGroup.position) || 0;
+          if (replied > 0) {
+            this.gameState?.collectStamp('polite_greeting');
+          }
+        }
+      });
+    }
+
+    if (btnJump) {
+      btnJump.addEventListener('pointerdown', stopDown);
+      btnJump.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.player.triggerJump();
+      });
+    }
+
+    if (btnSit) {
+      btnSit.addEventListener('pointerdown', stopDown);
+      btnSit.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.player.toggleSit();
+      });
+    }
+  }
+
+  _playShutterSound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this._shutterCtx) this._shutterCtx = new AudioCtx();
+      if (this._shutterCtx.state === 'suspended') this._shutterCtx.resume().catch(() => {});
+      const ctx = this._shutterCtx;
+      const now = ctx.currentTime;
+
+      // Crisp short mechanical shutter click (filtered white noise burst)
+      const bufferSize = Math.floor(ctx.sampleRate * 0.065);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1800, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(now);
+    } catch {
+      // Ignore audio errors on mobile
+    }
+  }
+
+  _bindPhotoMode() {
+    const btnOpen = document.getElementById('btn-photo-mode');
+    const photoBar = document.getElementById('photo-mode-bar');
+    const btnExit = document.getElementById('btn-photo-exit');
+    const btnShutter = document.getElementById('btn-photo-shutter');
+    const flashEl = document.getElementById('photo-flash-overlay');
+
+    if (!btnOpen || !photoBar) return;
+
+    const enterPhotoMode = () => {
+      document.body.classList.add('photo-mode');
+      photoBar.classList.remove('hidden');
+    };
+
+    const exitPhotoMode = () => {
+      document.body.classList.remove('photo-mode');
+      photoBar.classList.add('hidden');
+    };
+
+    btnOpen.addEventListener('click', (e) => {
+      e.stopPropagation();
+      enterPhotoMode();
+    });
+
+    btnExit?.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btnExit?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exitPhotoMode();
+    });
+
+    btnShutter?.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btnShutter?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._playShutterSound();
+
+      // White shutter flash animation
+      if (flashEl) {
+        flashEl.classList.add('flash');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => flashEl.classList.remove('flash'));
+        });
+      }
+
+      // Immediately render current frame before capture to guarantee non-black PNG!
+      if (this.renderer && this.scene && this.camera) {
+        try {
+          this.renderer.render(this.scene, this.camera);
+          const glCanvas = this.renderer.domElement;
+          const out = document.createElement('canvas');
+          out.width = glCanvas.width;
+          out.height = glCanvas.height;
+          const ctx = out.getContext('2d');
+          ctx.drawImage(glCanvas, 0, 0);
+
+          // Stamp clean watermark in bottom-right corner
+          const fontSize = Math.max(16, Math.round(out.width * 0.019));
+          ctx.font = `700 ${fontSize}px "Noto Sans TC", system-ui, sans-serif`;
+          const text = 'HKBUAS WKF 3D 校園留念';
+          const padX = Math.round(fontSize * 0.75);
+          const padY = Math.round(fontSize * 0.45);
+          const metrics = ctx.measureText(text);
+          const boxW = metrics.width + padX * 2;
+          const boxH = fontSize + padY * 2;
+          const margin = Math.round(out.width * 0.022);
+          const bx = out.width - boxW - margin;
+          const by = out.height - boxH - margin;
+
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, boxW, boxH, Math.round(boxH / 2));
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, bx + padX, by + boxH / 2 + 1);
+
+          const triggerDownload = (href, revokeLater = false) => {
+            const a = document.createElement('a');
+            a.href = href;
+            a.download = 'wkf-campus-photo.png';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            if (revokeLater) setTimeout(() => URL.revokeObjectURL(href), 4000);
+          };
+
+          if (out.toBlob) {
+            out.toBlob((blob) => {
+              if (!blob) return;
+              const url = URL.createObjectURL(blob);
+              triggerDownload(url, true);
+            }, 'image/png');
+          } else {
+            triggerDownload(out.toDataURL('image/png'), false);
+          }
+
+          this.gameState?.collectStamp('first_campus_photo');
+        } catch (err) {
+          console.error('[PhotoMode Capture Failed]', err);
+        }
+      }
+    });
+
+    // ESC exits photo mode on desktop
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && document.body.classList.contains('photo-mode')) {
+        exitPhotoMode();
+      }
+    });
   }
 
   _bindCharacterSelectModal() {
@@ -371,6 +578,7 @@ export class CampusUI {
         this.activeHotspotId = nearest.id;
         this.dismissedHotspotId = null;
         this._showInfoCard(nearest);
+        this.gameState?.collectStamp(nearest.id);
       }
       this.hotspotPillTextEl.textContent = `打卡點：${nearest.title}`;
       this.hotspotPillEl.classList.remove('hidden');
@@ -381,6 +589,35 @@ export class CampusUI {
         this.infoCardEl.classList.add('hidden');
         this.hotspotPillEl.classList.add('hidden');
       }
+    }
+
+    // 3. Sync Sit Button Highlight & Dynamic Bottom-Right Interact Button (2.5m proximity)
+    if (this.btnSitEl) {
+      this.btnSitEl.classList.toggle('active', !!this.player.isSitting);
+    }
+
+    if (this.gameState) {
+      let bestInteract = null;
+      const elevCandidate = this.elevatorSystem?.getInteractCandidate(p);
+      const miniCandidate = this.miniGames?.getInteractCandidate(p);
+      const questCandidate = this.questManager?.getInteractCandidate(p);
+      if (elevCandidate) {
+        bestInteract = elevCandidate;
+      } else if (miniCandidate) {
+        bestInteract = miniCandidate;
+      } else if (questCandidate) {
+        bestInteract = questCandidate;
+      } else if (!this.player.isSitting) {
+        const seat = this.player.getNearestSeat(2.5);
+        if (seat) {
+          bestInteract = {
+            id: seat.id,
+            label: `🪑 坐下（${seat.label}）`,
+            onInteract: () => this.player.sitAt(seat),
+          };
+        }
+      }
+      this.gameState.setActiveInteract(bestInteract);
     }
   }
 }

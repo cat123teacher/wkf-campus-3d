@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   CAMPUS_DIMS,
+  CLASSROOM_SPECS,
   COLLIDERS_1F,
   COLLIDERS_GF,
   GRAND_STAIR,
@@ -8,6 +9,76 @@ import {
   WALKABLE_1F_ZONES,
   worldToStairLocal,
 } from './campusConfig.js';
+
+/**
+ * Interactive seating spots across G/F Atrium benches, 1/F Library reading corners & Grade 1-6 classrooms
+ */
+const SEAT_SPOTS = [
+  // G/F Atrium Plaza planter benches
+  { id: 'atrium-bench-1', floor: 'GF', label: '中庭長椅', pos: [22.0, 0, -20.2], yaw: 0 },
+  { id: 'atrium-bench-2', floor: 'GF', label: '中庭長椅', pos: [36.5, 0, -20.2], yaw: 0 },
+  { id: 'atrium-bench-3', floor: 'GF', label: '中庭長椅', pos: [22.0, 0, -28.2], yaw: Math.PI },
+  { id: 'atrium-bench-4', floor: 'GF', label: '中庭長椅', pos: [36.5, 0, -28.2], yaw: Math.PI },
+  // 1/F Primary School Library reading corners
+  { id: 'lib-seat-1', floor: '1F', label: '圖書館閱讀角', pos: [18.0, 4.2, -35.2], yaw: Math.PI },
+  { id: 'lib-seat-2', floor: '1F', label: '圖書館閱讀角', pos: [20.5, 4.2, -36.8], yaw: Math.PI },
+  { id: 'lib-seat-3', floor: '1F', label: '圖書館閱讀角', pos: [23.2, 4.2, -35.0], yaw: -Math.PI / 2 },
+  // 1/F Atrium ring resting spot
+  { id: 'ring-bench-1', floor: '1F', label: '中庭迴廊休憩座', pos: [26.0, 4.2, -29.2], yaw: 0 },
+  // 1/F Grade 1 - Grade 6 Classroom accessible seats (front & aisle seats facing North whiteboard)
+  ...CLASSROOM_SPECS.flatMap((room) => [
+    {
+      id: `g${room.grade}-seat-a`,
+      floor: '1F',
+      label: `${room.name} 課室座位`,
+      pos: [room.minX + 1.85, 4.2, room.centerZ + 0.5],
+      yaw: Math.PI,
+    },
+    {
+      id: `g${room.grade}-seat-b`,
+      floor: '1F',
+      label: `${room.name} 課室座位`,
+      pos: [room.centerX, 4.2, room.centerZ - 1.9],
+      yaw: Math.PI,
+    },
+  ]),
+];
+
+function createPlayerBubbleSprite() {
+  const c = document.createElement('canvas');
+  c.width = 360;
+  c.height = 84;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.3, 0.54, 1);
+  sprite.position.set(0, 1.78, 0);
+  sprite.visible = false;
+  sprite.userData.canvas = c;
+  sprite.userData.tex = tex;
+  return sprite;
+}
+
+function setPlayerBubbleText(sprite, text) {
+  const c = sprite.userData.canvas;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(10, 8, c.width - 20, c.height - 18, 22);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 26px "Noto Sans TC", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, c.width / 2, c.height / 2 - 1);
+  sprite.userData.tex.needsUpdate = true;
+}
 
 /** Procedural Tartan Plaid Texture for Girl Formal Skirt & Bow Tie */
 function createPlayerTartanTex() {
@@ -280,6 +351,20 @@ export class CampusPlayerController {
     this.clickMarker = this._createClickMarker();
     this.scene.add(this.clickMarker);
 
+    // Phase 1 Interactive States (Wave / Jump / Sit / Elevator Control Lock / Bubble)
+    this.controlLocked = false;
+    this.modalPaused = false;
+    this.waveTimer = 0;
+    this.jumpTimer = 0;
+    this.jumpDuration = 0.58;
+    this.jumpHeight = 0.65;
+    this.landBounceTimer = 0;
+    this.isSitting = false;
+    this.activeSeat = null;
+    this.bubbleTimer = 0;
+    this.bubbleSprite = createPlayerBubbleSprite();
+    this.playerGroup.add(this.bubbleSprite);
+
     this._bindEvents();
   }
 
@@ -340,6 +425,7 @@ export class CampusPlayerController {
 
     this.model = res.object;
     this.isExternalModel = res.isExternal;
+    this.baseModelScale = this.model.scale.clone();
     this.playerGroup.add(this.model);
 
     // Skeletal AnimationMixer setup with smooth crossFadeTo (Idle / Walk / Run)
@@ -408,14 +494,22 @@ export class CampusPlayerController {
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
+      if (this.modalPaused) return;
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
       this.keys.add(e.code);
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         this.clearWaypoints();
+        if (this.isSitting) this.standUp();
+      }
+      if (e.code === 'Space' && !e.repeat && !this.spaceReserved) {
+        this.triggerJump();
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
 
     this.domElement.addEventListener('pointerdown', (e) => {
+      if (this.modalPaused) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (this._camPointerId !== null) return; // Ignore extra pointers while already orbiting
       this._dragging = true;
@@ -425,7 +519,7 @@ export class CampusPlayerController {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!this._dragging || e.pointerId !== this._camPointerId) return;
+      if (this.modalPaused || !this._dragging || e.pointerId !== this._camPointerId) return;
       const dx = e.clientX - this._lastPointerPos.x;
       const dy = e.clientY - this._lastPointerPos.y;
       this._lastPointerPos = { x: e.clientX, y: e.clientY };
@@ -447,7 +541,8 @@ export class CampusPlayerController {
         e.clientX - this._pointerDownPos.x,
         e.clientY - this._pointerDownPos.y
       );
-      if (e.type === 'pointerup' && moved < 6) {
+      if (e.type === 'pointerup' && moved < 6 && !this.controlLocked && !this.modalPaused) {
+        if (this.isSitting) this.standUp();
         this._handleGroundClick(e.clientX, e.clientY);
       }
     };
@@ -514,7 +609,103 @@ export class CampusPlayerController {
     if (magnitude > 0) {
       // Immediately cancel any active click-to-move auto-pathing when joystick is pushed
       this.clearWaypoints();
+      if (this.isSitting) this.standUp();
     }
+  }
+
+  setControlLocked(locked) {
+    this.controlLocked = !!locked;
+    if (locked) {
+      this.clearWaypoints();
+    }
+  }
+
+  setModalPaused(paused) {
+    this.modalPaused = !!paused;
+    if (paused) {
+      this.keys.clear();
+      this.clearWaypoints();
+      this._dragging = false;
+      this._camPointerId = null;
+    }
+  }
+
+  showBubble(text, duration = 2.6) {
+    if (!this.bubbleSprite) return;
+    setPlayerBubbleText(this.bubbleSprite, text);
+    this.bubbleSprite.visible = true;
+    this.bubbleTimer = duration;
+  }
+
+  triggerWave() {
+    if (this.controlLocked) return false;
+    this.waveTimer = 1.6;
+    this.showBubble('👋 哈囉！', 2.4);
+    return true;
+  }
+
+  triggerJump() {
+    if (this.controlLocked) return false;
+    if (this.jumpTimer > 0) return false;
+    if (this.isSitting) this.standUp();
+    this.jumpTimer = this.jumpDuration;
+    this.landBounceTimer = 0;
+    return true;
+  }
+
+  getNearestSeat(maxDist = 2.6) {
+    if (this.controlLocked) return null;
+    const p = this.playerGroup.position;
+    let best = null;
+    let bestDist = maxDist;
+    for (const seat of SEAT_SPOTS) {
+      if (Math.abs(p.y - seat.pos[1]) > 1.3) continue;
+      const d = Math.hypot(p.x - seat.pos[0], p.z - seat.pos[2]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { ...seat, dist: d };
+      }
+    }
+    return best;
+  }
+
+  sitAt(seat) {
+    if (!seat || this.controlLocked) return false;
+    this.clearWaypoints();
+    this.isSitting = true;
+    this.activeSeat = seat;
+    this.playerGroup.position.set(seat.pos[0], seat.pos[1], seat.pos[2]);
+    this.facingYaw = seat.yaw;
+    this.showBubble('📖 休息／上課中', 999);
+    return true;
+  }
+
+  standUp() {
+    if (!this.isSitting) return;
+    this.isSitting = false;
+    this.activeSeat = null;
+    if (this.model) {
+      this.model.position.y = 0;
+      this.model.rotation.x = 0;
+    }
+    if (this.bubbleSprite) {
+      this.bubbleSprite.visible = false;
+      this.bubbleTimer = 0;
+    }
+  }
+
+  toggleSit() {
+    if (this.controlLocked) return false;
+    if (this.isSitting) {
+      this.standUp();
+      return true;
+    }
+    const seat = this.getNearestSeat(2.8);
+    if (seat) {
+      return this.sitAt(seat);
+    }
+    this.showBubble('走近長椅、圖書館或課室即可坐下！', 2.4);
+    return false;
   }
 
   setCameraMode(mode) {
@@ -702,7 +893,7 @@ export class CampusPlayerController {
     const prevX = this.playerGroup.position.x;
     const prevZ = this.playerGroup.position.z;
 
-    if (inputMag > 0.01) {
+    if (!this.controlLocked && !this.isSitting && inputMag > 0.01) {
       // Project live camera forward vector onto horizontal XZ plane
       this.camera.getWorldDirection(this._camFwd);
       this._camFwd.y = 0;
@@ -729,7 +920,7 @@ export class CampusPlayerController {
       }
       this.facingYaw = Math.atan2(moveDir.x, moveDir.z);
       isMoving = true;
-    } else if (this.waypoints.length > 0) {
+    } else if (!this.controlLocked && !this.isSitting && this.waypoints.length > 0) {
       // 2. Click-to-Move Waypoint Following
       const target = this.waypoints[0];
       const cur = this.playerGroup.position;
@@ -799,6 +990,58 @@ export class CampusPlayerController {
         rig.leftArm.rotation.x *= 0.85;
         rig.rightArm.rotation.x *= 0.85;
         rig.bodyGroup.position.y = rig.baseY ?? 0.74;
+      }
+    }
+
+    // Phase 1: Vertical Parabolic Jump + Landing Bounce + Wave + Sit + Speech Bubble
+    if (this.bubbleTimer > 0 && !this.isSitting) {
+      this.bubbleTimer -= dt;
+      if (this.bubbleTimer <= 0 && this.bubbleSprite) {
+        this.bubbleSprite.visible = false;
+      }
+    }
+
+    if (this.model) {
+      let modelY = 0;
+      let scaleYFactor = 1;
+      let tiltZ = 0;
+
+      if (this.jumpTimer > 0) {
+        this.jumpTimer = Math.max(0, this.jumpTimer - dt);
+        const progress = 1 - this.jumpTimer / this.jumpDuration; // 0 -> 1
+        modelY = 4 * this.jumpHeight * progress * (1 - progress); // Parabolic arc peak 0.65m
+        scaleYFactor = 1 + Math.sin(progress * Math.PI) * 0.06;
+        if (this.jumpTimer === 0) {
+          this.landBounceTimer = 0.16;
+        }
+      } else if (this.landBounceTimer > 0) {
+        this.landBounceTimer = Math.max(0, this.landBounceTimer - dt);
+        const bp = this.landBounceTimer / 0.16;
+        scaleYFactor = 1 - Math.sin(bp * Math.PI) * 0.1;
+      } else if (this.isSitting) {
+        modelY = -0.24;
+      }
+
+      if (this.waveTimer > 0) {
+        this.waveTimer = Math.max(0, this.waveTimer - dt);
+        const w = Math.sin(elapsed * 14.0);
+        tiltZ = w * 0.09;
+        if (this.model.userData.rig) {
+          this.model.userData.rig.rightArm.rotation.x = -2.35 + w * 0.35;
+        }
+      }
+
+      this.model.position.y = modelY;
+      if (this.baseModelScale) {
+        this.model.scale.set(
+          this.baseModelScale.x,
+          this.baseModelScale.y * scaleYFactor,
+          this.baseModelScale.z
+        );
+      }
+      this.model.rotation.z = tiltZ;
+      if (this.bubbleSprite) {
+        this.bubbleSprite.position.y = 1.78 + modelY;
       }
     }
 

@@ -9,6 +9,14 @@ import { CampusUI } from './ui.js';
 import { CampusNPCManager } from './npcManager.js';
 import { SchoolScheduleManager } from './schoolSchedule.js';
 import { VirtualJoystick } from './joystick.js';
+import { CampusGameState } from './gameState.js';
+import { CampusElevatorSystem } from './elevator.js';
+import { CampusPassportSystem } from './passport.js';
+import { CampusQuestManager } from './questManager.js';
+import { CampusAccessorySystem } from './accessories.js';
+import { CampusMiniGames } from './miniGames.js';
+import { CampusSchoolBus } from './schoolBus.js';
+import { CampusWeatherSystem } from './weatherSystem.js';
 
 function showErrorBanner(msg) {
   const banner = document.getElementById('error-banner');
@@ -84,6 +92,17 @@ async function bootstrap() {
   await npcManager.init();
   if (savedProfile.name) npcManager.setPlayerName(savedProfile.name);
 
+  // Phase 4: Scheduled Yellow School Bus & Dynamic Weather System
+  const schoolBus = new CampusSchoolBus({ gfGroup, playerController });
+
+  const weatherSystem = new CampusWeatherSystem({
+    scene,
+    sunLight,
+    onWeatherChange: (weatherId) => {
+      npcManager.setWeather(weatherId);
+    },
+  });
+
   // Living Campus Schedule Manager (MORNING / CLASS / RECESS / DISMISSAL + Web Audio Bell)
   const scheduleManager = new SchoolScheduleManager({
     sunLight,
@@ -91,6 +110,10 @@ async function bootstrap() {
     onPeriodChange: (periodId) => {
       classroomsSystem?.setSchedulePeriod(periodId);
       npcManager.setSchedulePeriod(periodId);
+      schoolBus.setSchedulePeriod(periodId);
+      if (weatherSystem.currentMode.id === 'RAIN') {
+        npcManager.setWeather('RAIN');
+      }
     },
   });
 
@@ -136,14 +159,66 @@ async function bootstrap() {
     },
   });
 
-  const ui = new CampusUI({
+  // Phase 1: Shared Game State (⭐ Stars, Stamps, Dynamic Interact Button) & Rideable Elevators L1/L2
+  const gameState = new CampusGameState();
+  let ui = null;
+  const elevatorSystem = new CampusElevatorSystem({
+    gfGroup,
+    f1Group,
+    playerController,
+    gameState,
+    onEnsureFloorVisible: (floorKey) => {
+      if (floorKey === '1F' && !f1Group.visible) {
+        ui?.setFloorMode('both');
+      }
+    },
+  });
+
+  // Phase 2: 8-Landmark Stamp Passport, NPC Helper Quests & Star Accessories Shop
+  const passportSystem = new CampusPassportSystem({
     scene,
+    gfGroup,
+    f1Group,
+    gameState,
+    getPlayerName: () => npcManager.playerName || '',
+  });
+
+  const questManager = new CampusQuestManager({
+    scene,
+    npcManager,
+    playerController,
+    gameState,
+  });
+
+  const accessorySystem = new CampusAccessorySystem({
+    scene,
+    playerController,
+    gameState,
+  });
+
+  // Phase 3: 4 Zone-Specific Mini-Games (Soccer Penalty, Grade 1-6 Quiz, Piano, Library Riddles)
+  const miniGames = new CampusMiniGames({
+    scene,
+    gfGroup,
+    f1Group,
+    playerController,
+    gameState,
+  });
+
+  ui = new CampusUI({
+    scene,
+    camera,
+    renderer,
     playerController,
     gfGroup,
     f1Group,
     upperGroup,
     npcManager,
     virtualJoystick,
+    gameState,
+    elevatorSystem,
+    questManager,
+    miniGames,
   });
 
   setProgress(100, '準備完成！歡迎進入王錦輝中小學 3D 校園');
@@ -177,7 +252,14 @@ async function bootstrap() {
     const elapsed = clock.getElapsedTime();
 
     scheduleManager.update(dt);
+    elevatorSystem.update(dt);
     playerController.update(dt, elapsed);
+    passportSystem.update(dt, elapsed, playerController.playerGroup.position);
+    questManager.update(dt, elapsed, camera, playerController.playerGroup.position);
+    accessorySystem.update(dt, elapsed);
+    miniGames.update(dt);
+    schoolBus.update(dt, elapsed);
+    weatherSystem.update(dt, camera);
     classroomsSystem?.update(playerController.playerGroup.position, elapsed);
     npcManager.update(dt, elapsed, camera, playerController.playerGroup.position, playerController.cameraMode);
     ui.update(elapsed);

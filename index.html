@@ -64,6 +64,9 @@
 
   <!-- Top-Center School Schedule Clock & Period Bar -->
   <div id="schedule-bar" class="glass-panel schedule-bar">
+    <button id="star-counter-pill" class="star-counter-pill" type="button" title="點擊開啟校園星星配件商店">⭐ <b id="star-count-value">0</b></button>
+    <button id="btn-passport" class="top-mini-btn" type="button" title="校園小偵探 8 大景點護照">📖 護照 <span id="passport-count">0/8</span></button>
+    <button id="btn-shop" class="top-mini-btn" type="button" title="星星換領配件商店">🎒 配件</button>
     <span id="schedule-clock-text" class="schedule-clock">🔔 10:15 小息時間</span>
     <div class="schedule-btns">
       <button class="sched-btn" data-period="MORNING">上學</button>
@@ -73,6 +76,7 @@
     </div>
     <button id="btn-schedule-pause" class="sched-icon-btn" title="暫停自動流逝">⏸</button>
     <button id="btn-schedule-mute" class="sched-icon-btn" title="靜音校園鐘聲">🔊</button>
+    <button id="btn-weather-toggle" class="top-mini-btn weather-btn" type="button" title="一鍵切換天氣（晴天 / 黃昏 / 微雨）">☀️ 晴天</button>
   </div>
 
   <!-- Top-Right Campus Teleport Menu -->
@@ -105,6 +109,7 @@
     <button id="btn-toggle-npcs" class="dock-btn active" title="顯示或隱藏校內自由行走人物">校內人物</button>
     <button id="btn-toggle-joystick" class="dock-btn active" title="顯示或隱藏左下角 360° 虛擬方向桿">🕹️ 方向桿</button>
     <button id="btn-switch-char" class="dock-btn" title="隨時原地切換男／女主角或服裝">🔄 切換主角</button>
+    <button id="btn-photo-mode" class="dock-btn" title="開啟校園打卡影相模式">📷 影相</button>
     <div class="dock-divider hide-mobile"></div>
     <button id="btn-help" class="dock-btn icon-only hide-mobile" title="操作說明">?</button>
   </div>
@@ -186,6 +191,130 @@
   <div id="hotspot-pill" class="hotspot-pill hidden">
     <span class="pulse-dot"></span>
     <span id="hotspot-pill-text">走近打卡點</span>
+  </div>
+
+  <!-- Top-Left Compact Active Quest Tracker (Never blocks bottom-left joystick) -->
+  <div id="quest-tracker-bar" class="glass-panel quest-tracker-bar hidden">
+    <span id="quest-dir-arrow" class="quest-dir-arrow" title="目標方向">➤</span>
+    <span id="quest-tracker-text" class="quest-tracker-text">任務：...</span>
+    <button id="btn-quest-abandon" class="quest-abandon-btn" type="button" title="放棄任務">✕</button>
+  </div>
+
+  <!-- Discovery / Quest Reward Toast Banner -->
+  <div id="discovery-toast" class="glass-panel discovery-toast hidden">
+    <div id="discovery-toast-title" class="discovery-toast-title">⭐ 收集景點印章</div>
+    <div id="discovery-toast-desc" class="discovery-toast-desc"></div>
+  </div>
+
+  <!-- 8-Slot Campus Detective Passport Modal -->
+  <div id="passport-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="phase2-modal-card">
+      <button id="passport-modal-close" class="info-close" type="button" aria-label="關閉">×</button>
+      <div class="char-modal-badge">校園小偵探</div>
+      <h2 class="phase2-modal-title">📖 8 大景點蓋印護照</h2>
+      <div id="passport-progress-text" class="phase2-modal-sub">已收集 0 / 8 個校園印章</div>
+      <div id="passport-grid" class="passport-grid"></div>
+      <button id="btn-open-cert" class="char-start-btn hidden" type="button" style="margin-top: 14px;">
+        🏅 領取「校園小小導賞員」電子獎狀
+      </button>
+    </div>
+  </div>
+
+  <!-- Digital Certificate Modal -->
+  <div id="cert-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="phase2-modal-card" style="max-width: 640px;">
+      <button id="cert-modal-close" class="info-close" type="button" aria-label="關閉">×</button>
+      <h2 class="phase2-modal-title">🏅 恭喜成為「校園小小導賞員」！</h2>
+      <canvas id="cert-canvas" class="cert-canvas"></canvas>
+      <button id="btn-download-cert" class="char-start-btn" type="button" style="margin-top: 12px;">
+        📥 下載電子獎狀 (PNG)
+      </button>
+    </div>
+  </div>
+
+  <!-- Campus Star Accessories Shop Modal -->
+  <div id="shop-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="phase2-modal-card">
+      <button id="shop-modal-close" class="info-close" type="button" aria-label="關閉">×</button>
+      <div class="char-modal-badge">校園星星商店</div>
+      <h2 class="phase2-modal-title">🎒 外觀配件商店</h2>
+      <div class="phase2-modal-sub">目前擁有：<span class="shop-star-highlight">⭐ <b id="shop-stars-balance">0</b></span>（探索景點與幫手任務可賺取星星）</div>
+      <div id="shop-grid" class="shop-grid"></div>
+    </div>
+  </div>
+
+  <!-- Phase 3: Soccer Charge Meter & Goal Celebration Banner -->
+  <div id="soccer-charge-wrap" class="soccer-charge-wrap hidden">
+    <div class="soccer-charge-label">⚽ 蓄力射門（放開即射！）</div>
+    <div class="soccer-charge-track">
+      <div id="soccer-charge-fill" class="soccer-charge-fill"></div>
+    </div>
+  </div>
+  <div id="goal-banner" class="goal-banner hidden">⚽ GOAL！</div>
+
+  <!-- Phase 3: Grade 1-6 Interactive Whiteboard Quiz Modal -->
+  <div id="quiz-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="phase2-modal-card whiteboard-card">
+      <button id="quiz-modal-close" class="info-close" type="button" aria-label="關閉">×</button>
+      <div id="quiz-progress" class="char-modal-badge">第 1 / 3 題</div>
+      <h2 id="quiz-title" class="phase2-modal-title">📝 Grade 1 電子白板趣味問答</h2>
+      <div id="quiz-question" class="quiz-question-box"></div>
+      <div id="quiz-options" class="quiz-options-list"></div>
+      <div id="quiz-feedback" class="quiz-feedback"></div>
+      <button id="btn-quiz-next" class="char-start-btn hidden" type="button" style="margin-top: 12px;">下一題 →</button>
+    </div>
+  </div>
+
+  <!-- Phase 3: 1/F Music Room Mini 8-Note Rainbow Piano Panel -->
+  <div id="piano-panel" class="piano-panel hidden" role="dialog" aria-label="迷你 8 音階互動鋼琴">
+    <div class="piano-header">
+      <div class="piano-title">🎹 音樂室迷你鋼琴</div>
+      <div class="piano-song-tabs">
+        <button type="button" class="piano-song-btn active">⭐ 小星星</button>
+        <button type="button" class="piano-song-btn">🐯 兩隻老虎</button>
+      </div>
+      <button id="piano-close-btn" class="piano-close-btn" type="button">✕ 關閉</button>
+    </div>
+    <div id="piano-song-hint" class="piano-song-hint">簡譜提示：請按發光琴鍵</div>
+    <div id="piano-keys-row" class="piano-keys-row"></div>
+  </div>
+
+  <!-- Phase 3: 1/F Library Daily Story & Riddle Book Modal -->
+  <div id="riddle-modal" class="char-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="phase2-modal-card book-card">
+      <button id="riddle-modal-close" class="info-close" type="button" aria-label="關閉">×</button>
+      <div class="riddle-top-row">
+        <span id="riddle-tag" class="char-modal-badge">📖 趣味謎語</span>
+        <span id="riddle-daily-count" class="riddle-daily-pill">今日已完成 0 題</span>
+      </div>
+      <h2 class="phase2-modal-title">📚 圖書館每日故事與謎語角</h2>
+      <div id="riddle-question" class="quiz-question-box book-q-box"></div>
+      <div id="riddle-options" class="quiz-options-list"></div>
+      <div id="riddle-explain" class="riddle-explain hidden"></div>
+      <button id="btn-riddle-next" class="char-start-btn hidden" type="button" style="margin-top: 12px;">下一題故事／謎語 →</button>
+    </div>
+  </div>
+
+  <!-- Dynamic Primary Interact Button (Bottom-Right, shown only within 2.5m of interactable) -->
+  <button id="interact-main-btn" class="interact-main-btn hidden" type="button" aria-label="互動按鈕">
+    <span id="interact-main-label">🛗 按掣上 1/F</span>
+  </button>
+
+  <!-- Protagonist Quick Action Buttons (Wave / Jump / Sit) -->
+  <div id="action-btns-cluster" class="action-btns-cluster" aria-label="主角快捷動作">
+    <button id="btn-action-wave" class="action-circle-btn" type="button" title="揮手打招呼">👋</button>
+    <button id="btn-action-jump" class="action-circle-btn" type="button" title="跳躍 (Space)">🦘</button>
+    <button id="btn-action-sit" class="action-circle-btn" type="button" title="坐下 / 起身">🪑</button>
+  </div>
+
+  <!-- Photo Mode Shutter Bar & Flash Overlay -->
+  <div id="photo-flash-overlay" class="photo-flash-overlay"></div>
+  <div id="photo-mode-bar" class="photo-mode-bar hidden" aria-label="校園打卡影相模式">
+    <button id="btn-photo-exit" class="photo-exit-btn" type="button">✕ 返回</button>
+    <button id="btn-photo-shutter" class="photo-shutter-btn" type="button" aria-label="影相快門">
+      <span class="photo-shutter-inner"></span>
+    </button>
+    <div class="photo-spacer"></div>
   </div>
 
   <!-- 360° Virtual Joystick (Shown by default on desktop & mobile, toggleable via 🕹️ 方向桿) -->

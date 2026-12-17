@@ -1026,3 +1026,859 @@ body {
     font-size: 34px;
   }
 }
+
+/* ============================================================================
+   PHASE 1 INTERACTIVE UI: Star Counter, Dynamic Interact, Quick Actions & Photo Mode
+   ============================================================================ */
+
+/* Top-bar compact ⭐ Star Counter */
+.star-counter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef08a, #facc15);
+  color: #713f12;
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(234, 179, 8, 0.35);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.star-counter-pill.star-pop {
+  animation: starPop 0.36s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes starPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26); }
+  100% { transform: scale(1); }
+}
+
+/* Dynamic Bottom-Right Primary Interact Button */
+.interact-main-btn {
+  position: fixed;
+  right: 82px;
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  z-index: 34;
+  padding: 11px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb, #6366f1);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.38);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: interactPopIn 0.22s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.interact-main-btn:active {
+  transform: scale(0.95);
+}
+
+@keyframes interactPopIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Right-Side Protagonist Quick Action Buttons (👋 / 🦘 / 🪑) */
+.action-btns-cluster {
+  position: fixed;
+  right: 18px;
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  z-index: 33;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.action-circle-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 16px rgba(15, 28, 52, 0.18);
+  font-size: 21px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.action-circle-btn:hover {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.action-circle-btn:active {
+  transform: scale(0.9);
+  background: rgba(219, 234, 254, 0.95);
+  border-color: #3b82f6;
+}
+
+.action-circle-btn.active {
+  background: rgba(219, 234, 254, 0.95);
+  border-color: #2563eb;
+  box-shadow: 0 0 14px rgba(37, 99, 235, 0.35);
+}
+
+/* Photo Mode: cleanly hide all HUD elements except the Shutter Bar */
+body.photo-mode #hud-header,
+body.photo-mode #perf-hud,
+body.photo-mode #schedule-bar,
+body.photo-mode #nav-panel,
+body.photo-mode #bottom-dock,
+body.photo-mode #joystick-zone,
+body.photo-mode #action-btns-cluster,
+body.photo-mode #interact-main-btn,
+body.photo-mode #hotspot-pill,
+body.photo-mode #info-card,
+body.photo-mode #npc-status-card,
+body.photo-mode #controls-hint {
+  display: none !important;
+}
+
+.photo-flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease-out;
+}
+
+.photo-flash-overlay.flash {
+  opacity: 0.92;
+  transition: none;
+}
+
+.photo-mode-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.photo-exit-btn {
+  padding: 10px 18px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  min-width: 82px;
+}
+
+.photo-exit-btn:active {
+  transform: scale(0.95);
+}
+
+.photo-shutter-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 4px solid #ffffff;
+  background: rgba(255, 255, 255, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease;
+}
+
+.photo-shutter-btn:active {
+  transform: scale(0.9);
+}
+
+.photo-shutter-inner {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: block;
+}
+
+.photo-spacer {
+  min-width: 82px;
+}
+
+@media (max-width: 900px) {
+  .star-counter-pill {
+    font-size: 11.5px;
+    padding: 2px 8px;
+  }
+  .action-btns-cluster {
+    right: 12px;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+  .action-circle-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 19px;
+  }
+  .interact-main-btn {
+    right: 68px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    padding: 9px 14px;
+    font-size: 13px;
+  }
+}
+
+/* ============================================================================
+   PHASE 2 UI: Passport, Quest Tracker, Discovery Toast & Star Accessories Shop
+   ============================================================================ */
+
+.star-counter-pill {
+  border: none;
+  cursor: pointer;
+}
+
+.top-mini-btn {
+  border: 1px solid rgba(35, 78, 148, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #1e3a8a;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.top-mini-btn:hover {
+  background: #ffffff;
+}
+
+.top-mini-btn:active {
+  transform: scale(0.95);
+}
+
+/* Top-Left Quest Tracker */
+.quest-tracker-bar {
+  position: fixed;
+  top: 112px;
+  left: 16px;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(86vw, 340px);
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  border-left: 4px solid #f59e0b;
+}
+
+.quest-dir-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 13px;
+  flex-shrink: 0;
+  transition: transform 0.1s linear;
+}
+
+.quest-tracker-text {
+  flex: 1;
+  line-height: 1.35;
+}
+
+.quest-abandon-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.08);
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Discovery / Reward Toast */
+.discovery-toast {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  width: min(92vw, 410px);
+  padding: 12px 16px;
+  border-left: 5px solid #f59e0b;
+  animation: cardSlideUp 0.24s ease;
+}
+
+.discovery-toast-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 3px;
+}
+
+.discovery-toast-desc {
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.45;
+}
+
+/* Phase 2 Modals (Passport / Certificate / Shop) */
+.phase2-modal-card {
+  position: relative;
+  width: min(94vw, 560px);
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 22px;
+  padding: 22px 20px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.36);
+  text-align: center;
+}
+
+.phase2-modal-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 4px 0 4px;
+}
+
+.phase2-modal-sub {
+  font-size: 13px;
+  color: #475569;
+  margin-bottom: 14px;
+}
+
+.passport-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+
+.passport-slot {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1.5px dashed #cbd5e1;
+}
+
+.passport-slot.stamped {
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border: 1.5px solid #f59e0b;
+}
+
+.passport-slot-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.passport-floor-tag {
+  color: #1d4ed8;
+}
+
+.passport-stamp-mark {
+  color: #64748b;
+}
+
+.passport-slot.stamped .passport-stamp-mark {
+  color: #b45309;
+}
+
+.passport-slot-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 3px;
+}
+
+.passport-slot-hint {
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.cert-canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  margin-top: 8px;
+}
+
+.shop-star-highlight {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fef08a;
+  color: #713f12;
+  font-weight: 800;
+}
+
+.shop-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.shop-item-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+}
+
+.shop-item-card.equipped {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+
+.shop-item-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.shop-item-info {
+  flex: 1;
+}
+
+.shop-item-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.shop-item-desc {
+  font-size: 12px;
+  color: #475569;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.shop-action-btn {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.shop-action-btn.equip {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+}
+
+.shop-action-btn.equipped {
+  background: #16a34a;
+}
+
+.shop-action-btn:disabled {
+  background: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+/* Hide Phase 2 HUD during Photo Mode */
+body.photo-mode #quest-tracker-bar,
+body.photo-mode #discovery-toast {
+  display: none !important;
+}
+
+@media (max-width: 720px) {
+  .passport-grid {
+    grid-template-columns: 1fr;
+  }
+  .top-mini-btn {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+  .quest-tracker-bar {
+    top: 98px;
+    left: 10px;
+    font-size: 11.5px;
+    padding: 6px 10px;
+  }
+}
+
+/* ============================================================================
+   PHASE 3 MINI-GAMES UI: Soccer Charge, Whiteboard Quiz, Rainbow Piano & Riddles
+   ============================================================================ */
+
+/* Soccer Charge Power Meter */
+.soccer-charge-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 44;
+  width: min(76vw, 260px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #ffffff;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+
+.soccer-charge-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.soccer-charge-track {
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.soccer-charge-fill {
+  width: 10%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e 0%, #eab308 55%, #ef4444 100%);
+  transition: width 0.03s linear;
+}
+
+.goal-banner {
+  position: fixed;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  padding: 12px 24px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  box-shadow: 0 12px 30px rgba(22, 163, 74, 0.45);
+  border: 2px solid #fef08a;
+  animation: starPop 0.36s ease;
+}
+
+/* Whiteboard Quiz & Library Book Modals */
+.whiteboard-card {
+  border: 5px solid #cbd5e1;
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
+}
+
+.book-card {
+  border: 4px solid #f59e0b;
+  background: linear-gradient(180deg, #fffdf5, #fef9e7);
+}
+
+.riddle-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.riddle-daily-pill {
+  font-size: 12px;
+  font-weight: 800;
+  color: #92400e;
+  background: #fde68a;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.quiz-question-box {
+  margin: 12px 0 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #eff6ff;
+  border: 1.5px solid #bfdbfe;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.book-q-box {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.quiz-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.quiz-opt-btn {
+  width: 100%;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 14.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.quiz-opt-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #3b82f6;
+}
+
+.quiz-opt-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.quiz-opt-btn.correct {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #14532d;
+}
+
+.quiz-opt-btn.wrong {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #7f1d1d;
+}
+
+.quiz-feedback {
+  min-height: 22px;
+  margin-top: 10px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.quiz-feedback.ok { color: #15803d; }
+.quiz-feedback.err { color: #b91c1c; }
+
+.riddle-explain {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* Mini 8-Note Rainbow Piano Panel */
+.piano-panel {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 65;
+  width: min(96vw, 620px);
+  padding: 14px 16px 16px;
+  border-radius: 22px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.piano-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.piano-title {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.piano-song-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.piano-song-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.piano-song-btn.active {
+  background: #facc15;
+  color: #713f12;
+  border-color: #fde047;
+}
+
+.piano-close-btn {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.piano-song-hint {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde047;
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.piano-keys-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.piano-key {
+  height: 112px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-radius: 10px 10px 14px 14px;
+  background: linear-gradient(180deg, #ffffff 0%, var(--key-color) 100%);
+  color: #0f172a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 10px;
+  gap: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.08s ease, box-shadow 0.12s ease;
+}
+
+.piano-key.pressed {
+  transform: translateY(5px) scale(0.96);
+  filter: brightness(1.12);
+}
+
+.piano-key.guide-next {
+  border-color: #fef08a;
+  box-shadow: 0 0 0 3px #fde047, 0 0 18px #facc15;
+  animation: pianoPulse 0.9s infinite alternate;
+}
+
+@keyframes pianoPulse {
+  from { transform: translateY(0); }
+  to { transform: translateY(-4px); }
+}
+
+.pk-note {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.pk-kbd {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.4);
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .piano-key {
+    height: 92px;
+  }
+  .pk-note {
+    font-size: 11.5px;
+  }
+  .pk-kbd {
+    display: none;
+  }
+}
+
+/* Phase 4 Weather Toggle Button */
+.weather-btn.sunset-active {
+  background: linear-gradient(135deg, #fed7aa, #fb923c);
+  color: #7c2d12;
+  border-color: #f97316;
+}
+
+.weather-btn.rain-active {
+  background: linear-gradient(135deg, #bfdbfe, #60a5fa);
+  color: #1e3a8a;
+  border-color: #2563eb;
+}
