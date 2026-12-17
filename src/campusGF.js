@@ -114,7 +114,7 @@ export function createCampusTree(mats, scale = 1.0) {
     mats.treeBark
   );
   trunk.position.y = trunkH / 2;
-  trunk.castShadow = true;
+  trunk.castShadow = false;
   trunk.receiveShadow = true;
   g.add(trunk);
 
@@ -131,7 +131,7 @@ export function createCampusTree(mats, scale = 1.0) {
     crown.scale.set(rx, ry, rx * 0.92);
     crown.position.set(x, y, z);
     crown.rotation.set(x * 0.4, y * 0.7, z * 0.3);
-    crown.castShadow = true;
+    crown.castShadow = false; // Contact shadow disc underneath handles tree grounding with 0 shadow-pass cost!
     crown.receiveShadow = true;
     g.add(crown);
   }
@@ -840,7 +840,7 @@ export async function buildCampusGF(mats, modelLoader) {
     gfGroup.add(makeBox(w, 0.08, 0.08, mats.darkMetal, cx, 0.18, 41.0));
     const count = Math.floor(w / 0.35);
     for (let i = 0; i <= count; i++) {
-      gfGroup.add(makeBox(0.045, 2.05, 0.045, mats.darkMetal, xStart + (i / count) * w, 1.15, 41.0));
+      gfGroup.add(makeBox(0.045, 2.05, 0.045, mats.darkMetal, xStart + (i / count) * w, 1.15, 41.0, false, false));
     }
   };
   buildGateSection(-22.5, -16.0);

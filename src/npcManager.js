@@ -703,10 +703,12 @@ export class CampusNPCManager {
       npc.active = false;
       npc.bookProp.visible = false;
       npc.chaseTarget = null;
+      npc.poseFrozen = false;
       npc.route = [];
       npc.routeIdx = 0;
       npc.bubbleText = '';
       npc.bubbleTimer = 0;
+      npc.bubbleSprite.visible = false;
       npc.slowdownTimer = 0;
     }
 
@@ -800,15 +802,15 @@ export class CampusNPCManager {
         this.students[1].activityDesc = '升旗手：正於升旗台旁肅立升旗';
       }
 
-      // All remaining active .glb students neatly aligned in Grade 1-6 front rows (1.1m spacing)
-      const activePool = Math.min(this.students.length, this.isMobile ? 12 : 38);
+      // 100% Real .glb students neatly centered in 6 Grade rows facing the 3 flagpoles (1.4m row x 1.2m col)
+      const activePool = Math.min(this.students.length, this.isMobile ? 12 : 26);
       for (let i = 2; i < activePool; i++) {
         const s = this.students[i];
         const idx = i - 2;
-        const col = idx % 6; // Grade 1..6 columns
+        const col = idx % 6; // 6 neat Grade rows centered around Z = 17.0
         const row = Math.floor(idx / 6);
-        const x = 28.4 + row * 1.1;
-        const z = 10.5 + col * 2.6 + (row % 2 === 0 ? -0.45 : 0.45);
+        const x = 28.4 + row * 1.4;
+        const z = 14.0 + col * 1.2;
         if (!place(s, x, 0, z, -Math.PI / 2)) continue;
         s.state = 'STATE_QUEUE';
         s.lookTarget.set(22.8, 2.5, 17.0);
@@ -1460,7 +1462,8 @@ export class CampusNPCManager {
       } else if (npc.state === 'STATE_CHAT' || npc.state === 'STATE_QUEUE') {
         this._turnToward(npc, npc.lookTarget.x, npc.lookTarget.z, dt);
         this._setNPCAnim(npc, 'idle');
-        if (npc.bubbleTimer <= 0 && npc.bubbleCooldown <= 0) {
+        // During ASSEMBLY, keep absolute solemn silence (NO casual chatter bubbles!)
+        if (this.currentPeriod !== 'ASSEMBLY' && npc.bubbleTimer <= 0 && npc.bubbleCooldown <= 0) {
           const lines =
             npc.state === 'STATE_QUEUE'
               ? npc.activityDesc.includes('獎盃')
@@ -1641,13 +1644,37 @@ export class CampusNPCManager {
         }
       }
 
-      // Collect speech bubble candidates within 14m of camera (or 24m in overview)
+      // Collect speech bubble candidates within 14m of camera (STRICTLY SUPPRESSED during ASSEMBLY!)
       const camDist = camera ? pos.distanceTo(camera.position) : 0;
       const bubbleRange = cameraMode === 'overview' ? 28.0 : 14.0;
-      if (npc.bubbleTimer > 0 && npc.bubbleText && camDist <= bubbleRange) {
+      if (this.currentPeriod !== 'ASSEMBLY' && npc.bubbleTimer > 0 && npc.bubbleText && camDist <= bubbleRange) {
         bubbleCandidates.push({ npc, camDist });
       } else {
         npc.bubbleSprite.visible = false;
+      }
+
+      // Animation LOD & Static Attention Pose Optimization:
+      // During ASSEMBLY standing at attention, apply natural arms-down pose ONCE then pause mixer.update()!
+      if (this.currentPeriod === 'ASSEMBLY' && npc.state === 'STATE_QUEUE') {
+        if (!npc.poseFrozen) {
+          npc.poseFrozen = true;
+          if (npc.mixer && npc.walkAction) {
+            // Sample a natural arms-down mid-cycle walk frame instead of rigid wide A-pose
+            npc.walkAction.time = 0.22;
+            npc.mixer.update(0.016);
+          }
+          // Gently relax shoulder bones downward for solemn attention posture
+          npc.model.traverse((b) => {
+            if (!b.isBone) return;
+            const n = b.name.toLowerCase();
+            if ((n.includes('leftarm') || n.includes('upperarm_l') || n.includes('arm_l')) && !n.includes('fore')) {
+              b.rotation.z = Math.max(b.rotation.z, 0.95);
+            } else if ((n.includes('rightarm') || n.includes('upperarm_r') || n.includes('arm_r')) && !n.includes('fore')) {
+              b.rotation.z = Math.min(b.rotation.z, -0.95);
+            }
+          });
+        }
+        continue;
       }
 
       // Animation LOD: based on PLAYER position (55m) in follow mode, or 180m in Bird's-Eye Overview!

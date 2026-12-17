@@ -305,6 +305,12 @@ export class CampusQuestManager {
   }
 
   update(dt, elapsed, camera, playerPos) {
+    // Hide floating ❗ quest icon solemnly during Flag-Raising ASSEMBLY
+    if (this.npcManager?.currentPeriod === 'ASSEMBLY') {
+      this.markSprite.visible = false;
+      return;
+    }
+
     // 1. Cooldown & Spawn Next Quest Offer
     if (!this.activeQuest && !this.offerNpc) {
       this.cooldown -= dt;

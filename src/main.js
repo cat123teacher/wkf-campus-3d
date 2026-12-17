@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createMaterialLibrary } from './materials.js';
 import { CampusModelLoader } from './modelLoader.js';
 import { createCampusScene } from './scene.js';
@@ -75,6 +76,87 @@ async function bootstrap() {
     upperGroup
   );
   scene.add(f1Group);
+
+  // Performance Optimization:
+  // 1) Disable shadow-map pass on tiny non-structural meshes (< 3.5m^3)
+  // 2) Batch static non-walkable architectural/tree/fence meshes by material via mergeGeometries
+  //    (preserves shared seasonal materials & all walkable raycast targets, slashes ~900+ Draw Calls!)
+  const tmpBox = new THREE.Box3();
+  const tmpSize = new THREE.Vector3();
+  for (const grp of [gfGroup, f1Group, upperGroup]) {
+    grp.traverse((obj) => {
+      if (obj.isMesh && obj.castShadow && !obj.isInstancedMesh && !obj.isSkinnedMesh) {
+        obj.geometry.computeBoundingBox();
+        if (obj.geometry.boundingBox) {
+          tmpBox.copy(obj.geometry.boundingBox);
+          tmpBox.getSize(tmpSize);
+          const vol = tmpSize.x * tmpSize.y * tmpSize.z * Math.abs(obj.scale.x * obj.scale.y * obj.scale.z);
+          if (vol < 3.5) obj.castShadow = false;
+        }
+      }
+    });
+  }
+
+  const walkableSet = new Set([...gfWalkable, ...f1Walkable]);
+  const batchStaticGroup = (rootGroup) => {
+    rootGroup.updateMatrixWorld(true);
+    const buckets = new Map();
+    const toRemove = [];
+    rootGroup.traverse((obj) => {
+      if (
+        !obj.isMesh ||
+        obj.isInstancedMesh ||
+        obj.isSkinnedMesh ||
+        walkableSet.has(obj) ||
+        obj.userData?.walkableFloor ||
+        Array.isArray(obj.material) ||
+        !obj.geometry?.attributes?.position
+      ) {
+        return;
+      }
+      const hasUV = !!obj.geometry.attributes.uv;
+      const key = `${obj.material.uuid}_${obj.castShadow ? 1 : 0}_${obj.receiveShadow ? 1 : 0}_${hasUV ? 1 : 0}`;
+      if (!buckets.has(key)) {
+        buckets.set(key, { mat: obj.material, cast: obj.castShadow, receive: obj.receiveShadow, geos: [] });
+      }
+      let g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+      g.applyMatrix4(obj.matrixWorld);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      // Keep only position, normal (+ uv if bucket has uv) so mergeGeometries never mismatches attributes
+      for (const attr of Object.keys(g.attributes)) {
+        if (attr !== 'position' && attr !== 'normal' && !(hasUV && attr === 'uv')) {
+          g.deleteAttribute(attr);
+        }
+      }
+      buckets.get(key).geos.push(g);
+      toRemove.push(obj);
+    });
+
+    for (const b of buckets.values()) {
+      if (b.geos.length < 2) {
+        b.geos.forEach((g) => g.dispose());
+        continue;
+      }
+      const merged = mergeGeometries(b.geos, false);
+      b.geos.forEach((g) => g.dispose());
+      if (merged) {
+        const m = new THREE.Mesh(merged, b.mat);
+        m.castShadow = b.cast;
+        m.receiveShadow = b.receive;
+        rootGroup.add(m);
+      }
+    }
+    // Remove only meshes whose bucket actually merged (>= 2)
+    for (const obj of toRemove) {
+      const hasUV = !!obj.geometry.attributes.uv;
+      const key = `${obj.material.uuid}_${obj.castShadow ? 1 : 0}_${obj.receiveShadow ? 1 : 0}_${hasUV ? 1 : 0}`;
+      if ((buckets.get(key)?.geos.length || 0) >= 2 && obj.parent) {
+        obj.parent.remove(obj);
+      }
+    }
+  };
+  batchStaticGroup(gfGroup);
+  batchStaticGroup(upperGroup);
 
   setProgress(88, '載入主角與全校 37 位自由行走 AI 師生...');
   const walkableMeshes = [...gfWalkable, ...f1Walkable];

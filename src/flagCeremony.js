@@ -193,7 +193,6 @@ export class CampusFlagCeremony {
     this._synthNodes = [];
 
     this.flags = [];
-    this.formationGroup = null;
 
     // DOM elements
     this.barEl = document.getElementById('ceremony-bar');
@@ -205,7 +204,6 @@ export class CampusFlagCeremony {
     this.toastDescEl = document.getElementById('discovery-toast-desc');
 
     this._buildFlagpolePlatform();
-    this._buildBackRowInstancedFormation();
     this._bindUI();
     this._setFlagHeights(1.0);
   }
@@ -277,79 +275,6 @@ export class CampusFlagCeremony {
 
     this.platformGroup = group;
     this.gfGroup.add(group);
-  }
-
-  /**
-   * Lightweight 72-student back-row InstancedMesh formation (Smooth Rounded Formal Uniforms, 4 draw calls!)
-   */
-  _buildBackRowInstancedFormation() {
-    const g = new THREE.Group();
-    const count = 72; // 6 Grade columns x 12 back-row students
-
-    const headGeo = new THREE.SphereGeometry(0.125, 10, 8);
-    const shirtGeo = new THREE.CapsuleGeometry(0.145, 0.24, 5, 10); // Rounded shoulders + white formal shirt
-    const lowerGeo = new THREE.CapsuleGeometry(0.135, 0.28, 4, 10); // Smooth rounded trousers / tartan skirt
-    const hairGeo = new THREE.SphereGeometry(0.134, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58);
-
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4c9a8, roughness: 0.62, envMapIntensity: 0.8 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6, envMapIntensity: 0.8 });
-    const lowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, envMapIntensity: 0.78 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1918, roughness: 0.76, envMapIntensity: 0.7 });
-
-    const instHead = new THREE.InstancedMesh(headGeo, skinMat, count);
-    const instShirt = new THREE.InstancedMesh(shirtGeo, shirtMat, count);
-    const instLower = new THREE.InstancedMesh(lowerGeo, lowerMat, count);
-    const instHair = new THREE.InstancedMesh(hairGeo, hairMat, count);
-
-    const dummy = new THREE.Object3D();
-    const cTmp = new THREE.Color();
-    let idx = 0;
-    // 6 Grade columns (Z: 10.5..23.5, spacing 2.6m) behind active .glb rows (X: 33.8..42.6, spacing 1.1m)
-    for (let col = 0; col < 6; col++) {
-      const zBase = 10.5 + col * 2.6;
-      const gradeScale = 0.86 + col * 0.045;
-      for (let row = 0; row < 12; row++) {
-        const subCol = row % 2;
-        const depthIdx = Math.floor(row / 2);
-        const x = 33.8 + depthIdx * 1.25;
-        const z = zBase + (subCol === 0 ? -0.45 : 0.45);
-        const isGirl = (col + row) % 2 === 1;
-
-        dummy.rotation.set(0, -Math.PI / 2, 0); // Facing West (-X) toward 3 flagpoles
-        dummy.scale.setScalar(gradeScale);
-
-        dummy.position.set(x, 0.32 * gradeScale, z);
-        dummy.updateMatrix();
-        instLower.setMatrixAt(idx, dummy.matrix);
-        cTmp.setHex(isGirl ? 0x1e6b7b : 0x1c2b48); // Girl blue-green tartan skirt vs Boy dark navy trousers
-        instLower.setColorAt(idx, cTmp);
-
-        dummy.position.set(x, 0.74 * gradeScale, z);
-        dummy.updateMatrix();
-        instShirt.setMatrixAt(idx, dummy.matrix);
-
-        dummy.position.set(x, 1.08 * gradeScale, z);
-        dummy.updateMatrix();
-        instHead.setMatrixAt(idx, dummy.matrix);
-
-        dummy.position.set(x, 1.11 * gradeScale, z);
-        dummy.updateMatrix();
-        instHair.setMatrixAt(idx, dummy.matrix);
-
-        idx += 1;
-      }
-    }
-
-    [instHead, instShirt, instLower, instHair].forEach((im) => {
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.frustumCulled = false;
-      g.add(im);
-    });
-
-    g.visible = false;
-    this.formationGroup = g;
-    this.gfGroup.add(g);
   }
 
   _bindUI() {
@@ -494,7 +419,6 @@ export class CampusFlagCeremony {
       this._syncCamBtn();
 
       this._setFlagHeights(0.0);
-      if (this.formationGroup) this.formationGroup.visible = true;
       this.barEl?.classList.remove('hidden');
       if (this.statusEl) this.statusEl.textContent = '🚩 升旗禮集合中：全校師生正於足球場列隊';
       if (this.progFillEl) this.progFillEl.style.width = '5%';
@@ -515,7 +439,6 @@ export class CampusFlagCeremony {
     this.cinematicCam = false;
     this._syncCamBtn();
     this.player.setControlLocked(false);
-    if (this.formationGroup) this.formationGroup.visible = false;
     this.barEl?.classList.add('hidden');
   }
 
