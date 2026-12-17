@@ -406,6 +406,11 @@ export class CampusUI {
       if (this.npcManager) {
         this.npcManager.setPlayerName(playerName);
       }
+      window.dispatchEvent(
+        new CustomEvent('wkf:profile-updated', {
+          detail: { gender: selectedGender, uniform: selectedUniform, name: playerName },
+        })
+      );
     };
 
     startBtn?.addEventListener('click', applyAndClose);

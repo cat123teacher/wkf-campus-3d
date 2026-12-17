@@ -73,6 +73,7 @@
         <button id="btn-shop" class="top-quick-btn" type="button" title="星星換領配件商店">🎒</button>
         <button id="btn-photo-mode-top" class="top-quick-btn" type="button" title="校園打卡影相模式">📷</button>
         <button id="btn-switch-char-top" class="top-quick-btn" type="button" title="切換男／女主角或服裝">🔄</button>
+        <button id="btn-chat-room" class="top-quick-btn chat-quick-btn" type="button" title="即時校園聊天室">💬<span id="chat-unread-badge" class="chat-unread-badge hidden">0</span></button>
       </div>
 
       <!-- Lightweight Performance Monitor Bar (Desktop default, toggle with 'P') -->
@@ -383,6 +384,49 @@
   </div>
   <div id="sprint-timer-bar" class="sprint-timer-bar hidden">
     <span id="sprint-timer-text">🏁 跑道衝刺計時：8.0 秒</span>
+  </div>
+
+  <!-- Real-Time Campus Chat Room Modal (Mutually Exclusive, Collapsed by Default) -->
+  <div id="chat-backdrop" class="panel-backdrop hidden">
+    <section id="chat-panel" class="glass-panel chat-panel" role="dialog" aria-label="即時校園聊天室">
+      <div class="chat-header">
+        <div class="chat-header-left">
+          <span class="chat-title">💬 校園即時聊天室</span>
+          <span class="chat-status-pill">
+            <span id="chat-status-dot" class="chat-status-dot connecting"></span>
+            <span id="chat-status-text">連線中...</span>
+          </span>
+        </div>
+        <div class="chat-header-right">
+          <span id="chat-identity-label" class="chat-identity-pill">👧 小同學</span>
+          <button id="chat-close-btn" class="info-close chat-close-btn" type="button" aria-label="關閉聊天室">×</button>
+        </div>
+      </div>
+
+      <div id="chat-messages" class="chat-messages" aria-live="polite">
+        <div id="chat-empty-state" class="chat-empty-state">
+          🏫 歡迎來到王錦輝校園聊天室！<br />可以即時打字或按 🎙️ 傳送語音訊息同大家打招呼～
+        </div>
+      </div>
+
+      <div id="chat-inline-toast" class="chat-inline-toast hidden"></div>
+
+      <div id="chat-quick-phrases" class="chat-quick-phrases" aria-label="快捷招呼語"></div>
+
+      <div class="chat-composer">
+        <button id="chat-voice-btn" class="chat-voice-btn" type="button" title="點擊開始錄音（最長 12 秒）">🎙️</button>
+        <button id="chat-voice-cancel" class="chat-voice-cancel hidden" type="button" title="取消錄音">✕</button>
+        <input
+          id="chat-text-input"
+          class="chat-text-input"
+          type="text"
+          maxlength="140"
+          autocomplete="off"
+          placeholder="輸入訊息同校園同學傾偈..."
+        />
+        <button id="chat-send-btn" class="chat-send-btn" type="button">傳送</button>
+      </div>
+    </section>
   </div>
 
   <!-- RPG-Style Bottom NPC Dialogue Box -->

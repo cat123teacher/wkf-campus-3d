@@ -25,6 +25,7 @@ import { CampusInteractiveProps } from './interactiveProps.js';
 import { CampusFlagCeremony } from './flagCeremony.js';
 import { CampusCozyAtmosphere } from './cozyAtmosphere.js';
 import { CampusNPCVignettes } from './npcVignettes.js';
+import { CampusChatRoom } from './chatRoom.js';
 
 function showErrorBanner(msg) {
   const banner = document.getElementById('error-banner');
@@ -414,6 +415,21 @@ async function bootstrap() {
     npcVignettes,
   });
 
+  // Real-Time Campus Chat Room (Firebase RTDB: Text + Voice Messages)
+  const chatRoom = new CampusChatRoom({
+    playerController,
+    voiceManager,
+    isMutedFn: () => !!scheduleManager?.muted,
+    getZoneLabelFn: () => {
+      const floor = document.getElementById('current-floor-badge')?.textContent?.trim() || '';
+      const zone = document.getElementById('current-zone-label')?.textContent?.trim() || '';
+      return zone ? `${floor} ${zone}`.trim() : floor;
+    },
+  });
+  window.addEventListener('wkf:profile-updated', (e) => {
+    chatRoom.syncProfile(e.detail);
+  });
+
   // Quality Mode Toggle Button (✨ 寫實標準 [Mobile Default] / 🌟 電影高清 [Desktop Default])
   const btnQuality = document.getElementById('btn-quality-mode');
   if (btnQuality) {
@@ -445,6 +461,8 @@ async function bootstrap() {
   const perfCallsEl = document.getElementById('perf-calls');
   const perfTrisEl = document.getElementById('perf-tris');
   window.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (e.code === 'KeyP' && !e.repeat && perfHud) {
       perfHud.classList.toggle('hidden');
     }
